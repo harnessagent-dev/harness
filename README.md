@@ -1,0 +1,82 @@
+# Harness
+
+Spending rules for AI agents on Robinhood Chain.
+
+An owner opens a **pouch** for an agent key: a daily budget, a cap per payment, a list of payees it may pay, and an **ask line** above which it has to ask. The owner's USDG never leaves their wallet until a payment passes every rule. Then HarnessRules pulls exactly that amount, straight to the payee.
+
+- Site: https://harnessagent.tech
+- App: https://harnessagent.tech/app.html
+- X: https://x.com/harnessagent_
+
+## Live contract
+
+| | |
+|---|---|
+| Network | Robinhood Chain (4663) |
+| HarnessRules | [`0x177929C0f8F5a598B3900f92687E88500C887498`](https://robinhoodchain.blockscout.com/address/0x177929C0f8F5a598B3900f92687E88500C887498) |
+| Source | [verified on Sourcify](https://repo.sourcify.dev/4663/0x177929C0f8F5a598B3900f92687E88500C887498) |
+| Token | USDG `0x5fc5360d0400a0fd4f2af552add042d716f1d168` |
+| Hard cap | 100 USDG per pouch per day |
+| Admin, fee, upgrade | none |
+
+**Status: early, not audited.** Start small. See [docs/security.md](docs/security.md) for what it does and does not protect against.
+
+## How a payment goes
+
+```
+agent ──pay(pouch, payee, amount, memo)──▶ HarnessRules
+                                              │ paused?            → PouchPaused
+                                              │ payee on the list? → NotPayee
+                                              │ ≤ per payment?     → OverPerPayment
+                                              │ fits today?        → OverDaily
+                                              │ ≤ ask line?        → AboveApprovalLine (use request)
+                                              ▼
+                       owner wallet ──USDG transferFrom──▶ payee
+```
+
+Amounts above the ask line go through `request`. They reserve that much of today's budget and wait until the owner calls `approve` or `drop`.
+
+## Repository
+
+```
+contracts/HarnessRules.sol       the contract, as deployed
+scripts/build.mjs                compiles with the exact deployment settings
+scripts/verify-deployment.mjs    proves the code on chain is this source
+test/simulate.mjs                72 checks against real USDG, via eth_simulateV1
+examples/agent.mjs               a minimal agent that pays through a pouch
+deployments/robinhood-chain.json addresses, block, constructor args
+docs/                            how it works, contract reference, agent guide, security, mainnet test
+```
+
+## Run it yourself
+
+Node 20 or newer.
+
+```bash
+npm install
+npm test          # 72 checks: rules, refusals, queue, daily reset, pause, revoke
+npm run verify    # MATCH: the deployed code is exactly this source
+```
+
+Nothing here sends a transaction or needs a key. The tests deploy a fresh copy of the contract inside each simulation and use the WETH/USDG pool, which holds USDG, as the simulated owner.
+
+## Use it from an agent
+
+```bash
+AGENT_KEY=0x... POUCH_ID=0 PAYEE=0x... AMOUNT=0.3 node examples/agent.mjs
+AGENT_KEY=0x... POUCH_ID=0 PAYEE=0x... AMOUNT=12 MODE=request node examples/agent.mjs
+```
+
+The agent simulates first. A payment the rules refuse is never signed, and the script prints which rule refused it. More in [docs/agent.md](docs/agent.md).
+
+## Docs
+
+- [How it works](docs/how-it-works.md)
+- [Contract reference](docs/contract.md)
+- [Agent guide](docs/agent.md)
+- [Security and limits](docs/security.md)
+- [Mainnet test, 30 Nov 2026](docs/mainnet-test.md)
+
+## License
+
+MIT
