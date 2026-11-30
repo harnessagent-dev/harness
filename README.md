@@ -15,9 +15,10 @@ An owner opens a **pouch** for an agent key: a daily budget, a cap per payment, 
 | Network | Robinhood Chain (4663) |
 | HarnessRules | [`0x177929C0f8F5a598B3900f92687E88500C887498`](https://robinhoodchain.blockscout.com/address/0x177929C0f8F5a598B3900f92687E88500C887498) |
 | Source | [verified on Sourcify](https://repo.sourcify.dev/4663/0x177929C0f8F5a598B3900f92687E88500C887498) |
-| Token | USDG `0x5fc5360d0400a0fd4f2af552add042d716f1d168` |
+| Pays in | USDG `0x5fc5360d0400a0fd4f2af552add042d716f1d168` |
 | Hard cap | 100 USDG per pouch per day |
 | Admin, fee, upgrade | none |
+| HARNESS token | [`0x5ee356737851731cb7f8c752a786b47c5dc507f1`](https://ponsfamily.com/launchpad/0x5ee356737851731cb7f8c752a786b47c5dc507f1) (Pons). Utility comes with the next contract version |
 
 **Status: early, not audited.** Start small. See [docs/security.md](docs/security.md) for what it does and does not protect against.
 
