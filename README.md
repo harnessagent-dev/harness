@@ -37,6 +37,17 @@ agent ──pay(pouch, payee, amount, memo)──▶ HarnessRules
 
 Amounts above the ask line go through `request`. They reserve that much of today's budget and wait until the owner calls `approve` or `drop`.
 
+## Private AI
+
+An agent can ask AI models privately: the prompt is end-to-end encrypted to a model running in a TEE, the answer comes back encrypted, and the gateway in between cannot read either. It is paid from the pouch, and every answer has a signed receipt the agent checks. Details: [docs/private-ai.md](docs/private-ai.md).
+
+```js
+import { createPrivateAI } from "harness/private";
+const ai = createPrivateAI({ gateway: "https://harness-ai.team-541.workers.dev", token: process.env.HARNESS_AI_TOKEN });
+const r = await ai.ask({ model: "qwen/qwen3.8-27b", messages: [{ role: "user", content: "hi" }] });
+// r.answer, r.verified
+```
+
 ## Pay-per-call (x402) and MCP
 
 Agents can also pay APIs that charge per call with x402. The agent keeps a small USDG float, and the pouch refills it inside its rules; the SDK only pays hosts you allow, up to a price you set. Details and the honest trade-off: [docs/x402.md](docs/x402.md).
@@ -60,10 +71,15 @@ contracts/HarnessRules.sol       the contract, as deployed
 scripts/build.mjs                compiles with the exact deployment settings
 scripts/verify-deployment.mjs    proves the code on chain is this source
 sdk/harness.mjs                  the SDK: pay, request, status, and fetch that pays x402
-bin/harness.mjs                  `harness status` and `harness mcp` (MCP server over stdio)
+sdk/private.mjs                  private AI: ask, top up, credit, receipt checks
+sdk/e2ee.mjs                     E2EE v2 (X25519, AES-256-GCM) to the attested enclave key
+gateway/worker.js                the private AI gateway, a one-file Cloudflare Worker
+bin/harness.mjs                  `harness status`, `harness mcp` and `harness token`
 test/simulate.mjs                72 checks against real USDG, via eth_simulateV1
 test/sdk.mjs                     pay-per-call end to end: a local x402 API, real USDG, the deployed contract
 test/mcp.mjs                     the MCP server, spoken to like a client
+test/e2ee.mjs                    E2EE v2 against the official test vectors
+test/private.mjs                 the gateway and a real encrypted call to the enclave (needs a Phala key)
 examples/agent.mjs               a minimal agent that pays through a pouch
 deployments/robinhood-chain.json addresses, block, constructor args
 docs/                            how it works, contract reference, agent guide, security, mainnet test
@@ -75,7 +91,7 @@ Node 20 or newer.
 
 ```bash
 npm install
-npm test          # contract (72), SDK pay-per-call (14) and MCP server (7) checks
+npm test          # contract (72), pay-per-call (14), MCP (8) and E2EE (10) checks
 npm run verify    # MATCH: the deployed code is exactly this source
 ```
 
@@ -97,6 +113,7 @@ The agent simulates first. A payment the rules refuse is never signed, and the s
 - [Agent guide](docs/agent.md)
 - [Pay-per-call (x402)](docs/x402.md)
 - [MCP server](docs/mcp.md)
+- [Private AI](docs/private-ai.md)
 - [Security and limits](docs/security.md)
 - [Mainnet test, 30 Nov 2026](docs/mainnet-test.md)
 

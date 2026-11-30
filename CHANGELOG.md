@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 · 2026-12-01
+
+Private AI. Same contract, nothing redeployed.
+
+- `harness/private`: ask AI models that run in a TEE (Phala confidential AI). Prompts are end-to-end encrypted to the attested enclave key and answers come back encrypted; every answer's signed receipt is checked (keyset digest, ed25519 signature, request and response hashes, verified TEE upstream).
+- `harness/e2ee`: E2EE v2 (`x25519-aes-256-gcm-hkdf-sha256`), checked against the spec's official test vectors.
+- `gateway/worker.js`: a one-file Cloudflare Worker that forwards only encrypted traffic and bills a credit bought with a Harness pouch payment (memo = sha256 of the agent's token). No wallet, no private key on the server.
+- MCP: `harness_ask`, `harness_ai_topup`, `harness_ai_credit`. CLI: `harness token`.
+- Tests: E2EE (10), gateway and a real encrypted call to the enclave (15), MCP (8).
+- Docs: [Private AI](docs/private-ai.md).
+
 ## 0.2.0 · 2026-12-01
 
 Pay-per-call and MCP. Same contract, nothing redeployed.

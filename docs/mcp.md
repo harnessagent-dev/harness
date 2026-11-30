@@ -1,6 +1,6 @@
 # Harness MCP server
 
-Give Claude, Cursor or any MCP client a budget instead of a wallet. The server runs on your machine over stdio and exposes five tools:
+Give Claude, Cursor or any MCP client a budget instead of a wallet. The server runs on your machine over stdio and exposes these tools:
 
 | tool | what it does |
 |---|---|
@@ -9,6 +9,9 @@ Give Claude, Cursor or any MCP client a budget instead of a wallet. The server r
 | `harness_request` | ask the owner to approve a larger payment |
 | `harness_fetch` | fetch a URL and pay its x402 price from the float, if the host and price are allowed |
 | `harness_receipts` | recent payments and requests of the pouch, read from Robinhood Chain |
+| `harness_ask` | ask an AI model privately: end-to-end encrypted to a TEE, with a verified receipt |
+| `harness_ai_topup` | buy private AI credit with a pouch payment to the gateway |
+| `harness_ai_credit` | private AI credit left |
 
 Every payment is simulated first. When a rule says no, the tool returns the rule's name and nothing is signed.
 
@@ -44,6 +47,8 @@ The key is read from the environment and never appears in the chat or in tool re
 | `HARNESS_MAX_PER_CALL` | most `harness_fetch` pays for one call, in USDG (default 0.10) |
 | `HARNESS_FLOAT` | float to refill up to, in USDG (default: the pouch's cap per payment) |
 | `HARNESS_RPC` | Robinhood Chain RPC (default: the public one) |
+| `HARNESS_AI_GATEWAY` | private AI gateway, for `harness_ask` (see [private-ai.md](private-ai.md)) |
+| `HARNESS_AI_TOKEN` | the agent's private AI token, from `harness token` |
 
 ## From the terminal
 

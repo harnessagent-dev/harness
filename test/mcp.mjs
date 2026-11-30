@@ -17,7 +17,7 @@ const init = await rpc("initialize", { protocolVersion: "2025-06-18", capabiliti
 ok("initialize answers with server info and tools capability", init.result?.serverInfo?.name === "harness" && !!init.result?.capabilities?.tools);
 p.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
 const list = await rpc("tools/list", {});
-ok("tools/list has the five Harness tools", ["harness_status", "harness_pay", "harness_request", "harness_fetch", "harness_receipts"].every((t) => list.result.tools.some((x) => x.name === t)));
+ok("tools/list has the eight Harness tools", ["harness_status", "harness_pay", "harness_request", "harness_fetch", "harness_receipts", "harness_ask", "harness_ai_topup", "harness_ai_credit"].every((t) => list.result.tools.some((x) => x.name === t)));
 const st = await rpc("tools/call", { name: "harness_status", arguments: {} });
 ok("harness_status reads live pouch #0", /pouch #0 · (PAUSED|active) · .* USDG left today/.test(text(st)), text(st));
 const pay = await rpc("tools/call", { name: "harness_pay", arguments: { to: "0x996173528350b9E71688bb92Be43E759f704573B", amount: "0.1" } });
@@ -26,6 +26,8 @@ const f = await rpc("tools/call", { name: "harness_fetch", arguments: { url: "ht
 ok("harness_fetch of a free page just returns it", !f.result.isError && text(f).startsWith("HTTP 200"), text(f).split("\n")[0]);
 const rc = await rpc("tools/call", { name: "harness_receipts", arguments: { limit: 5 } });
 ok("harness_receipts lists pouch #0 payments from chain", /Paid\s+0\.8 USDG/.test(text(rc)) && /request #0/.test(text(rc)), text(rc).split("\n")[0]);
+const ask = await rpc("tools/call", { name: "harness_ask", arguments: { prompt: "hi" } });
+ok("harness_ask without gateway settings explains what to set", ask.result.isError && /HARNESS_AI_GATEWAY/.test(text(ask)));
 const bad = await rpc("nope", {});
 ok("unknown method returns a JSON-RPC error", bad.error?.code === -32601);
 p.kill();

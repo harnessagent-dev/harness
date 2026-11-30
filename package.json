@@ -1,21 +1,42 @@
 {
   "name": "harness",
-  "version": "0.2.0",
-  "description": "Spending rules for AI agents on Robinhood Chain: daily budgets, payees and an approval line enforced by HarnessRules, plus pay-per-call (x402) from a small float the pouch refills.",
+  "version": "0.3.0",
+  "description": "Spending rules for AI agents on Robinhood Chain: daily budgets, payees and an approval line enforced by HarnessRules, pay-per-call (x402), and private AI in a TEE with end-to-end encryption, paid from a pouch.",
   "license": "MIT",
   "type": "module",
   "homepage": "https://harnessagent.tech",
-  "repository": { "type": "git", "url": "https://github.com/harnessagent-dev/harness.git" },
-  "bin": { "harness": "bin/harness.mjs" },
-  "exports": { ".": "./sdk/harness.mjs", "./sdk": "./sdk/harness.mjs", "./abi": "./sdk/abi.mjs" },
-  "files": ["bin", "sdk", "contracts", "deployments", "README.md", "LICENSE"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/harnessagent-dev/harness.git"
+  },
+  "bin": {
+    "harness": "bin/harness.mjs"
+  },
+  "exports": {
+    ".": "./sdk/harness.mjs",
+    "./sdk": "./sdk/harness.mjs",
+    "./private": "./sdk/private.mjs",
+    "./e2ee": "./sdk/e2ee.mjs",
+    "./abi": "./sdk/abi.mjs"
+  },
+  "files": [
+    "bin",
+    "sdk",
+    "gateway",
+    "contracts",
+    "deployments",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/build.mjs && node test/simulate.mjs && node test/sdk.mjs && node test/mcp.mjs",
+    "test": "node scripts/build.mjs && node test/simulate.mjs && node test/sdk.mjs && node test/mcp.mjs && node test/e2ee.mjs",
     "test:contract": "node scripts/build.mjs && node test/simulate.mjs",
     "test:sdk": "node test/sdk.mjs",
     "test:mcp": "node test/mcp.mjs",
-    "verify": "node scripts/build.mjs && node scripts/verify-deployment.mjs"
+    "verify": "node scripts/build.mjs && node scripts/verify-deployment.mjs",
+    "test:e2ee": "node test/e2ee.mjs",
+    "test:private": "node test/private.mjs"
   },
   "dependencies": {
     "viem": "2.21.0"
@@ -23,5 +44,7 @@
   "devDependencies": {
     "solc": "0.8.26"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

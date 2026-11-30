@@ -11,11 +11,14 @@
 //   HARNESS_MAX_PER_CALL   most harness_fetch pays for one call, in USDG (default 0.10)
 //   HARNESS_FLOAT          float to refill up to, in USDG (default: the pouch's per-payment cap)
 //   HARNESS_RPC            Robinhood Chain RPC (default: the public one)
+//   HARNESS_AI_GATEWAY     private AI gateway URL, for harness_ask (optional)
+//   HARNESS_AI_TOKEN       64-hex token that identifies this agent's credit at the gateway (optional)
 import { formatUnits, isAddress, decodeEventLog } from "viem";
 import { createHarness, HarnessRefused, HARNESS_RULES, ROBINHOOD } from "../sdk/harness.mjs";
 import { HARNESS_ABI } from "../sdk/abi.mjs";
+import { createPrivateAI } from "../sdk/private.mjs";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const DEPLOY_BLOCK = 126544172n;
 const EXPLORER = ROBINHOOD.blockExplorers.default.url;
 const env = process.env;
@@ -36,6 +39,9 @@ const TOOLS = [
   { name: "harness_pay", description: "Pay an allowed payee in USDG, straight from the owner's wallet. Works only at or below the pouch's ask line; the contract refuses anything else and the refusal names the rule.", inputSchema: { type: "object", properties: { to: { type: "string", description: "payee address (must be on the pouch list)" }, amount: { type: "string", description: "USDG, e.g. \"2.5\"" }, memo: { type: "string", description: "why, up to 31 characters" } }, required: ["to", "amount"], additionalProperties: false } },
   { name: "harness_request", description: "Ask the owner to approve a payment above the ask line. It waits in their queue and reserves that much of today's budget.", inputSchema: { type: "object", properties: { to: { type: "string" }, amount: { type: "string" }, memo: { type: "string" } }, required: ["to", "amount"], additionalProperties: false } },
   { name: "harness_fetch", description: "Fetch a URL. If it answers 402 with x402 terms in USDG on Robinhood Chain, pay from the agent's float (refilled from the pouch inside its rules) and fetch again. Only hosts in HARNESS_ALLOW_HOSTS and prices up to HARNESS_MAX_PER_CALL are paid.", inputSchema: { type: "object", properties: { url: { type: "string" }, method: { type: "string", default: "GET" }, body: { type: "string" }, headers: { type: "object", additionalProperties: { type: "string" } } }, required: ["url"], additionalProperties: false } },
+  { name: "harness_ask", description: "Ask an AI model privately. The prompt is end-to-end encrypted to a model running in a TEE (Phala confidential AI) and the answer comes back encrypted, so the gateway in between cannot read either. Returns the answer and whether the signed receipt verified. Paid from credit bought with a pouch payment (harness_ai_topup).", inputSchema: { type: "object", properties: { prompt: { type: "string" }, model: { type: "string", description: "model id from the gateway catalog, e.g. qwen/qwen3.8-27b", default: "qwen/qwen3.8-27b" }, system: { type: "string" }, max_tokens: { type: "number", default: 800 } }, required: ["prompt"], additionalProperties: false } },
+  { name: "harness_ai_topup", description: "Buy private AI credit: the pouch pays the gateway in USDG (inside the pouch rules) and the gateway credits this agent's token.", inputSchema: { type: "object", properties: { amount: { type: "string", description: "USDG, e.g. \"0.5\"" } }, required: ["amount"], additionalProperties: false } },
+  { name: "harness_ai_credit", description: "Private AI credit left at the gateway, in USDG.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "harness_receipts", description: "Recent payments and requests of this pouch, read from Robinhood Chain, with transaction links.", inputSchema: { type: "object", properties: { limit: { type: "number", default: 10 } }, additionalProperties: false } },
 ];
 
@@ -55,6 +61,11 @@ async function receipts(h, limit = 10) {
   return out.length ? out.join("\n") : "No payments or requests on this pouch yet.";
 }
 
+function privateAI() {
+  if (!env.HARNESS_AI_GATEWAY || !env.HARNESS_AI_TOKEN) throw new Error("set HARNESS_AI_GATEWAY and HARNESS_AI_TOKEN to use private AI (see docs/private-ai.md)");
+  return createPrivateAI({ gateway: env.HARNESS_AI_GATEWAY, token: env.HARNESS_AI_TOKEN });
+}
+
 async function callTool(h, name, args = {}) {
   switch (name) {
     case "harness_status": return (await h.status()).text;
@@ -68,6 +79,15 @@ async function callTool(h, name, args = {}) {
       return `HTTP ${res.status}${paid.length ? "\n" + paid.join("\n") : ""}\n\n${text}`;
     }
     case "harness_receipts": return receipts(h, Math.min(50, Number(args.limit) || 10));
+    case "harness_ask": {
+      const ai = privateAI();
+      const messages = [...(args.system ? [{ role: "system", content: args.system }] : []), { role: "user", content: String(args.prompt) }];
+      const r = await ai.ask({ model: args.model || "qwen/qwen3.8-27b", messages, max_tokens: Math.min(4000, Number(args.max_tokens) || 800) });
+      const failed = Object.entries(r.checks).filter(([, v]) => !v).map(([k]) => k);
+      return `${r.answer ?? "(no answer)"}\n\n— ${r.model} · end-to-end encrypted · receipt ${r.receiptId || "none"} · ${r.verified ? "verified (TEE upstream, signature, request and response hashes)" : "NOT verified: " + failed.join(", ")} · charged ${r.charged} USDG · credit left ${r.credit} USDG`;
+    }
+    case "harness_ai_topup": { const c = await privateAI().topUp(h, args.amount); return `Paid ${c.credited} USDG to the gateway from the pouch (${EXPLORER}/tx/${c.payTx}). Credit now ${c.credit} USDG.`; }
+    case "harness_ai_credit": return `Private AI credit: ${await privateAI().credit()} USDG`;
     default: throw new Error(`unknown tool ${name}`);
   }
 }
@@ -103,4 +123,5 @@ async function mcp() {
 const cmd = process.argv[2];
 if (cmd === "mcp") await mcp();
 else if (cmd === "status") { try { console.log((await agentFromEnv().status()).text); } catch (e) { console.error(e.message); process.exit(1); } }
-else { console.log(`harness ${VERSION}\n\n  harness status   one line about the pouch\n  harness mcp      MCP server over stdio\n\nSet HARNESS_AGENT_KEY and HARNESS_POUCH in the environment. See docs/mcp.md.`); }
+else if (cmd === "token") { const { newToken, tokenMemo } = await import("../sdk/private.mjs"); const t = newToken(); console.log(`HARNESS_AI_TOKEN=${t}\nmemo (sha256 of the token, safe to share): ${tokenMemo(t)}\nKeep the token secret: whoever has it can spend this credit.`); }
+else { console.log(`harness ${VERSION}\n\n  harness status   one line about the pouch\n  harness mcp      MCP server over stdio\n  harness token    make a private AI token\n\nSet HARNESS_AGENT_KEY and HARNESS_POUCH in the environment. See docs/mcp.md.`); }

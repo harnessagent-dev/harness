@@ -45,7 +45,7 @@ const usdg = (x) => (typeof x === "bigint" ? x : parseUnits(String(x), 6));
 const show = (x) => formatUnits(x, 6);
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64");
 const unb64 = (s) => JSON.parse(Buffer.from(s, "base64").toString("utf8"));
-const memo32 = (m) => stringToHex(String(m || "").slice(0, 31), { size: 32 });
+const memo32 = (m) => (/^0x[0-9a-fA-F]{64}$/.test(String(m || "")) ? String(m) : stringToHex(String(m || "").slice(0, 31), { size: 32 }));
 const randomNonce = () => toHex(crypto.getRandomValues(new Uint8Array(32)));
 
 function ruleName(e) {
