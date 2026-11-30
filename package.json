@@ -1,18 +1,27 @@
 {
   "name": "harness",
-  "version": "0.1.0",
-  "description": "Spending rules for AI agents on Robinhood Chain: daily budgets, payees and an approval line, enforced by HarnessRules.",
+  "version": "0.2.0",
+  "description": "Spending rules for AI agents on Robinhood Chain: daily budgets, payees and an approval line enforced by HarnessRules, plus pay-per-call (x402) from a small float the pouch refills.",
   "license": "MIT",
   "type": "module",
   "homepage": "https://harnessagent.tech",
+  "repository": { "type": "git", "url": "https://github.com/harnessagent-dev/harness.git" },
+  "bin": { "harness": "bin/harness.mjs" },
+  "exports": { ".": "./sdk/harness.mjs", "./sdk": "./sdk/harness.mjs", "./abi": "./sdk/abi.mjs" },
+  "files": ["bin", "sdk", "contracts", "deployments", "README.md", "LICENSE"],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/build.mjs && node test/simulate.mjs",
+    "test": "node scripts/build.mjs && node test/simulate.mjs && node test/sdk.mjs && node test/mcp.mjs",
+    "test:contract": "node scripts/build.mjs && node test/simulate.mjs",
+    "test:sdk": "node test/sdk.mjs",
+    "test:mcp": "node test/mcp.mjs",
     "verify": "node scripts/build.mjs && node scripts/verify-deployment.mjs"
   },
   "dependencies": {
-    "solc": "0.8.26",
     "viem": "2.21.0"
+  },
+  "devDependencies": {
+    "solc": "0.8.26"
   },
   "engines": { "node": ">=20" }
 }

@@ -37,13 +37,33 @@ agent ──pay(pouch, payee, amount, memo)──▶ HarnessRules
 
 Amounts above the ask line go through `request`. They reserve that much of today's budget and wait until the owner calls `approve` or `drop`.
 
+## Pay-per-call (x402) and MCP
+
+Agents can also pay APIs that charge per call with x402. The agent keeps a small USDG float, and the pouch refills it inside its rules; the SDK only pays hosts you allow, up to a price you set. Details and the honest trade-off: [docs/x402.md](docs/x402.md).
+
+```js
+import { createHarness } from "harness/sdk";
+const agent = createHarness({ key: process.env.HARNESS_AGENT_KEY, pouch: 3, allowHosts: ["api.example.com"], maxPerCall: "0.05" });
+const res = await agent.fetch("https://api.example.com/v1/answer");
+```
+
+Or give Claude, Cursor or any MCP client the same tools, with no code: [docs/mcp.md](docs/mcp.md).
+
+```bash
+npx -y github:harnessagent-dev/harness mcp
+```
+
 ## Repository
 
 ```
 contracts/HarnessRules.sol       the contract, as deployed
 scripts/build.mjs                compiles with the exact deployment settings
 scripts/verify-deployment.mjs    proves the code on chain is this source
+sdk/harness.mjs                  the SDK: pay, request, status, and fetch that pays x402
+bin/harness.mjs                  `harness status` and `harness mcp` (MCP server over stdio)
 test/simulate.mjs                72 checks against real USDG, via eth_simulateV1
+test/sdk.mjs                     pay-per-call end to end: a local x402 API, real USDG, the deployed contract
+test/mcp.mjs                     the MCP server, spoken to like a client
 examples/agent.mjs               a minimal agent that pays through a pouch
 deployments/robinhood-chain.json addresses, block, constructor args
 docs/                            how it works, contract reference, agent guide, security, mainnet test
@@ -55,11 +75,11 @@ Node 20 or newer.
 
 ```bash
 npm install
-npm test          # 72 checks: rules, refusals, queue, daily reset, pause, revoke
+npm test          # contract (72), SDK pay-per-call (14) and MCP server (7) checks
 npm run verify    # MATCH: the deployed code is exactly this source
 ```
 
-Nothing here sends a transaction or needs a key. The tests deploy a fresh copy of the contract inside each simulation and use the WETH/USDG pool, which holds USDG, as the simulated owner.
+Nothing here sends a transaction or needs a key. The contract tests deploy a fresh copy inside each simulation; the SDK test replays its transactions on the deployed contract with `eth_simulateV1`. Both use the WETH/USDG pool, which holds USDG, as the simulated owner.
 
 ## Use it from an agent
 
@@ -75,6 +95,8 @@ The agent simulates first. A payment the rules refuse is never signed, and the s
 - [How it works](docs/how-it-works.md)
 - [Contract reference](docs/contract.md)
 - [Agent guide](docs/agent.md)
+- [Pay-per-call (x402)](docs/x402.md)
+- [MCP server](docs/mcp.md)
 - [Security and limits](docs/security.md)
 - [Mainnet test, 30 Nov 2026](docs/mainnet-test.md)
 

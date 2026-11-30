@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 · 2026-12-01
+
+Pay-per-call and MCP. Same contract, nothing redeployed.
+
+- SDK (`sdk/harness.mjs`): `pay`, `request`, `status`, and `fetch` that pays x402 (v1 and v2, `exact`, USDG on Robinhood Chain) from a small float the pouch refills inside its rules. `allowHosts` and `maxPerCall` are enforced by the SDK.
+- MCP server (`harness mcp`): `harness_status`, `harness_pay`, `harness_request`, `harness_fetch`, `harness_receipts`, configured from the environment.
+- CLI: `harness status`.
+- Tests: SDK end to end against real USDG and the deployed HarnessRules through `eth_simulateV1` (14 checks), MCP server spoken to as a client (7 checks).
+- Docs: [x402](docs/x402.md), [MCP](docs/mcp.md).
+
 ## 0.1.0 · 2026-11-30
 
 First release.
