@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 · 2026-12-01
+
+Harness Chat. Same contract, nothing redeployed.
+
+- [harnessagent.tech/chat](https://harnessagent.tech/chat/): private chat with open models that run in a TEE. Messages are encrypted in the browser to the attested enclave key, the gateway forwards ciphertext, and every answer's signed receipt is checked in the page (six checks, shown under each answer). Nothing is stored; the conversation lives only in the tab.
+- No account. A random chat key in the browser holds the credit. Credit is bought with a USDG `transferWithAuthorization` (EIP-3009) signed in the visitor's own wallet, exact amount, no approval, whose nonce is `sha256(chat key)`, so only that key can claim it. The visitor sends the transaction; the gateway still holds no key.
+- Gateway: a free trial (messages per day per key and per IP, cheap models, short answers, a daily total), all set by Worker variables; `GET /v1/credit` reports it.
+- `chat/core.js`: the browser E2EE and receipt checks, bundled to `chat/chat.min.js`, tested against the Node SDK and the spec vectors.
+- Tests: chat gateway and the browser code against the real enclave (18).
+- Docs: [Chat](docs/chat.md).
+
 ## 0.3.0 · 2026-12-01
 
 Private AI. Same contract, nothing redeployed.

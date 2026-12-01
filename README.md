@@ -41,6 +41,8 @@ Amounts above the ask line go through `request`. They reserve that much of today
 
 An agent can ask AI models privately: the prompt is end-to-end encrypted to a model running in a TEE, the answer comes back encrypted, and the gateway in between cannot read either. It is paid from the pouch, and every answer has a signed receipt the agent checks. Details: [docs/private-ai.md](docs/private-ai.md).
 
+People can use the same enclave models at [harnessagent.tech/chat](https://harnessagent.tech/chat/): encrypted in the browser, a receipt checked for every answer, a few free messages a day, then pay per message in USDG with no account. Details: [docs/chat.md](docs/chat.md).
+
 ```js
 import { createPrivateAI } from "harness/private";
 const ai = createPrivateAI({ gateway: "https://harness-ai.team-541.workers.dev", token: process.env.HARNESS_AI_TOKEN });
@@ -114,6 +116,7 @@ The agent simulates first. A payment the rules refuse is never signed, and the s
 - [Pay-per-call (x402)](docs/x402.md)
 - [MCP server](docs/mcp.md)
 - [Private AI](docs/private-ai.md)
+- [Chat](docs/chat.md)
 - [Security and limits](docs/security.md)
 - [Mainnet test, 30 Nov 2026](docs/mainnet-test.md)
 

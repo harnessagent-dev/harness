@@ -37,7 +37,7 @@ globalThis.fetch = async (url, init) => {
 
 // the Worker, with an in-memory KV
 const kv = new Map();
-const env = { PHALA_KEY: process.env.PHALA_KEY || "injected-by-proxy", PAYEE, MARKUP: "1.2", CREDITS: { get: async (k, t) => (kv.has(k) ? (t === "json" ? JSON.parse(kv.get(k)) : kv.get(k)) : null), put: async (k, v) => kv.set(k, v) } };
+const env = { PHALA_KEY: process.env.PHALA_KEY || "injected-by-proxy", PAYEE, MARKUP: "1.2", FREE_MESSAGES: "0", CREDITS: { get: async (k, t) => (kv.has(k) ? (t === "json" ? JSON.parse(kv.get(k)) : kv.get(k)) : null), put: async (k, v) => kv.set(k, v) } };
 const server = http.createServer(async (req, res) => {
   const chunks = []; for await (const c of req) chunks.push(c);
   const r = await worker.fetch(new Request("http://gw" + req.url, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), env);
@@ -53,9 +53,9 @@ ok("payment with memo sha256(token) is credited", c.credited === 0.05 && c.agent
 const dup = await ai.claim(TX.good).then(() => "credited twice", (e) => e.message);
 ok("the same payment cannot be credited twice", /already/.test(dup));
 const wm = await ai.claim(TX.wrongMemo).then(() => "credited", (e) => e.message);
-ok("a payment whose memo is another token's is refused", /no Harness payment/.test(wm));
+ok("a payment whose memo is another token's is refused", /no payment to the gateway/.test(wm));
 const op = await ai.claim(TX.otherPayee).then(() => "credited", (e) => e.message);
-ok("a payment to another payee is refused", /no Harness payment/.test(op));
+ok("a payment to another payee is refused", /no payment to the gateway/.test(op));
 
 console.log("· a private call, end to end encrypted, to the real enclave");
 const r = await ai.ask({ model: "z-ai/glm-5.3-flash", messages: [{ role: "user", content: "Reply with exactly one word: harness" }], max_tokens: 400 });

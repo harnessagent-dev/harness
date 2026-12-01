@@ -64,7 +64,7 @@ The gateway can see metadata (which token called, when, which model, how many to
 
 ## Run your own gateway
 
-One file, no dependencies. In Cloudflare: create a Worker, paste `gateway/worker.js`, bind a KV namespace as `CREDITS`, add a secret `PHALA_KEY` (a Phala Private AI key; give it a budget limit), and variables `PAYEE` (address that receives credit payments) and `MARKUP` (e.g. `1.2`).
+One file, no dependencies. In Cloudflare: create a Worker, paste `gateway/worker.js`, bind a KV namespace as `CREDITS`, add a secret `PHALA_KEY` (a Phala Private AI key; give it a budget limit), and variables `PAYEE` (address that receives credit payments) and `MARKUP` (e.g. `1.2`). The free trial for the chat has its own variables, see [chat.md](chat.md).
 
 ## Tested
 

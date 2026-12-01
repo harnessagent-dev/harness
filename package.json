@@ -1,7 +1,7 @@
 {
   "name": "harness",
-  "version": "0.3.0",
-  "description": "Spending rules for AI agents on Robinhood Chain: daily budgets, payees and an approval line enforced by HarnessRules, pay-per-call (x402), and private AI in a TEE with end-to-end encryption, paid from a pouch.",
+  "version": "0.4.0",
+  "description": "Spending rules for AI agents on Robinhood Chain: daily budgets, payees and an approval line enforced by HarnessRules, pay-per-call (x402), and private AI in a TEE with end-to-end encryption, paid from a pouch, and a private chat for people.",
   "license": "MIT",
   "type": "module",
   "homepage": "https://harnessagent.tech",
@@ -23,6 +23,7 @@
     "bin",
     "sdk",
     "gateway",
+    "chat",
     "contracts",
     "deployments",
     "README.md",
@@ -36,13 +37,17 @@
     "test:mcp": "node test/mcp.mjs",
     "verify": "node scripts/build.mjs && node scripts/verify-deployment.mjs",
     "test:e2ee": "node test/e2ee.mjs",
-    "test:private": "node test/private.mjs"
+    "test:private": "node test/private.mjs",
+    "test:chat": "node test/chat.mjs",
+    "build:chat": "esbuild chat/core.js --bundle --minify --format=iife --global-name=HC --outfile=chat/chat.min.js && esbuild chat/core.js --bundle --format=esm --outfile=test/chat-core.mjs"
   },
   "dependencies": {
     "viem": "2.21.0"
   },
   "devDependencies": {
-    "solc": "0.8.26"
+    "solc": "0.8.26",
+    "esbuild": "0.23.1",
+    "@noble/curves": "1.4.0"
   },
   "engines": {
     "node": ">=20"
