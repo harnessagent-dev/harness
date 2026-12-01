@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 · 2026-12-01
+
+OpenAI-compatible API. Same contract, same gateway, nothing redeployed.
+
+- `harness/openai`: `harnessFetch()` for the official OpenAI client. Messages are encrypted on your machine, answers decrypted there, and each receipt is checked and returned as `r.harness`. Plain clients are still refused by the gateway, so a missing fetch can't leak a prompt.
+- Site: [API](https://harnessagent.tech/api/), [Models](https://harnessagent.tech/models/) (live list and prices) and [Status](https://harnessagent.tech/status/) (eight checks run from your browser).
+- Tests: the official OpenAI client against the gateway and the real enclave (8).
+- Docs: [API](docs/api.md).
+
 ## 0.4.0 · 2026-12-01
 
 Harness Chat. Same contract, nothing redeployed.

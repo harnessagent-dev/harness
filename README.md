@@ -43,6 +43,8 @@ An agent can ask AI models privately: the prompt is end-to-end encrypted to a mo
 
 People can use the same enclave models at [harnessagent.tech/chat](https://harnessagent.tech/chat/): encrypted in the browser, a receipt checked for every answer, a few free messages a day, then pay per message in USDG with no account. Details: [docs/chat.md](docs/chat.md).
 
+Developers can use the official OpenAI client: add `fetch: harnessFetch()` from `harness/openai` and every request is encrypted on their machine. Details: [docs/api.md](docs/api.md).
+
 ```js
 import { createPrivateAI } from "harness/private";
 const ai = createPrivateAI({ gateway: "https://harness-ai.team-541.workers.dev", token: process.env.HARNESS_AI_TOKEN });
@@ -117,6 +119,7 @@ The agent simulates first. A payment the rules refuse is never signed, and the s
 - [MCP server](docs/mcp.md)
 - [Private AI](docs/private-ai.md)
 - [Chat](docs/chat.md)
+- [OpenAI-compatible API](docs/api.md)
 - [Security and limits](docs/security.md)
 - [Mainnet test, 30 Nov 2026](docs/mainnet-test.md)
 
