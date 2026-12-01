@@ -1,5 +1,7 @@
 # Harness
 
+[![Harness on HEY Research Lab](https://heyresearch.xyz/api/badge/harness-5ee356)](https://heyresearch.xyz/project/harness-5ee356?utm_source=badge&utm_medium=readme)
+
 Spending rules for AI agents on Robinhood Chain.
 
 An owner opens a **pouch** for an agent key: a daily budget, a cap per payment, a list of payees it may pay, and an **ask line** above which it has to ask. The owner's USDG never leaves their wallet until a payment passes every rule. Then HarnessRules pulls exactly that amount, straight to the payee.
@@ -7,6 +9,8 @@ An owner opens a **pouch** for an agent key: a daily budget, a cap per payment, 
 - Site: https://harnessagent.tech
 - App: https://harnessagent.tech/app.html
 - X: https://x.com/harnessagent_
+- Docs: [docs/](docs/)
+- API description (OpenAPI 3.1): [docs/openapi.json](docs/openapi.json), also at https://harnessagent.tech/openapi.json
 
 ## Live contract
 
@@ -119,7 +123,7 @@ The agent simulates first. A payment the rules refuse is never signed, and the s
 - [MCP server](docs/mcp.md)
 - [Private AI](docs/private-ai.md)
 - [Chat](docs/chat.md)
-- [OpenAI-compatible API](docs/api.md)
+- [OpenAI-compatible API](docs/api.md) · [OpenAPI description](docs/openapi.json)
 - [Security and limits](docs/security.md)
 - [Mainnet test, 30 Nov 2026](docs/mainnet-test.md)
 
