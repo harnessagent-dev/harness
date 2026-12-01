@@ -2,48 +2,377 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Harness private AI gateway",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "OpenAI-compatible chat completions for open models running in a TEE (Phala confidential AI, Intel TDX). Requests must be end-to-end encrypted (E2EE v2, x25519-aes-256-gcm-hkdf-sha256); plaintext is refused. Use harnessFetch() from harness/openai with the official OpenAI client. Credit is bought on Robinhood Chain with a HarnessRules pouch payment (memo = sha256(token)) or a USDG transferWithAuthorization (nonce = sha256(token)) to the payee.",
-    "license": { "name": "MIT", "url": "https://github.com/harnessagent-dev/harness/blob/main/LICENSE" }
+    "license": {
+      "name": "MIT",
+      "url": "https://github.com/harnessagent-dev/harness/blob/main/LICENSE"
+    }
   },
-  "externalDocs": { "description": "Harness docs", "url": "https://github.com/harnessagent-dev/harness/tree/main/docs" },
-  "servers": [{ "url": "https://harness-ai.team-541.workers.dev" }],
+  "externalDocs": {
+    "description": "Harness docs",
+    "url": "https://github.com/harnessagent-dev/harness/tree/main/docs"
+  },
+  "servers": [
+    {
+      "url": "https://harness-ai.team-541.workers.dev"
+    }
+  ],
   "components": {
-    "securitySchemes": { "token": { "type": "http", "scheme": "bearer", "description": "A 64-hex key you make yourself (npx -y github:harnessagent-dev/harness token). Credit belongs to the key." } },
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A 64-hex key you make yourself (npx -y github:harnessagent-dev/harness token). Credit belongs to the key."
+      }
+    },
     "schemas": {
-      "Error": { "type": "object", "properties": { "error": { "type": "object", "properties": { "code": { "type": "string" }, "message": { "type": "string" } } } } }
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
     },
     "parameters": {
-      "E2EEVersion": { "name": "X-E2EE-Version", "in": "header", "required": true, "schema": { "const": "2" } },
-      "ClientPub": { "name": "X-Client-Pub-Key", "in": "header", "required": true, "schema": { "type": "string" }, "description": "client X25519 public key, hex" },
-      "ModelPub": { "name": "X-Model-Pub-Key", "in": "header", "required": true, "schema": { "type": "string" }, "description": "attested enclave X25519 key, hex" },
-      "Nonce": { "name": "X-E2EE-Nonce", "in": "header", "required": true, "schema": { "type": "string" } },
-      "Timestamp": { "name": "X-E2EE-Timestamp", "in": "header", "required": true, "schema": { "type": "string" } }
+      "E2EEVersion": {
+        "name": "X-E2EE-Version",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "const": "2"
+        }
+      },
+      "ClientPub": {
+        "name": "X-Client-Pub-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "client X25519 public key, hex"
+      },
+      "ModelPub": {
+        "name": "X-Model-Pub-Key",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        },
+        "description": "attested enclave X25519 key, hex"
+      },
+      "Nonce": {
+        "name": "X-E2EE-Nonce",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Timestamp": {
+        "name": "X-E2EE-Timestamp",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
     }
   },
   "paths": {
-    "/v1": { "get": { "summary": "Gateway info: payee, USDG address, chain id, markup", "responses": { "200": { "description": "info" } } } },
-    "/v1/models": { "get": { "summary": "Models and prices per token (charged at price x markup)", "responses": { "200": { "description": "OpenAI-style model list" } } } },
-    "/v1/attestation": { "get": { "summary": "Enclave attestation report", "parameters": [{ "name": "nonce", "in": "query", "required": true, "schema": { "type": "string", "pattern": "^[0-9a-f]{64}$" } }], "responses": { "200": { "description": "aci/1 attestation with the workload keyset" } } } },
+    "/v1": {
+      "get": {
+        "summary": "Gateway info: payee, USDG address, chain id, markup",
+        "responses": {
+          "200": {
+            "description": "info"
+          }
+        }
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "summary": "Models and prices per token (charged at price x markup)",
+        "responses": {
+          "200": {
+            "description": "OpenAI-style model list"
+          }
+        }
+      }
+    },
+    "/v1/attestation": {
+      "get": {
+        "summary": "Enclave attestation report",
+        "parameters": [
+          {
+            "name": "nonce",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "aci/1 attestation with the workload keyset"
+          }
+        }
+      }
+    },
     "/v1/chat/completions": {
       "post": {
         "summary": "Chat completion, end-to-end encrypted",
         "description": "Every message content is encrypted to the attested enclave key; the response contents are encrypted to the client key. Free messages: a few per key per UTC day on cheaper models with max_tokens <= 800.",
-        "security": [{ "token": [] }],
-        "parameters": [{ "$ref": "#/components/parameters/E2EEVersion" }, { "$ref": "#/components/parameters/ClientPub" }, { "$ref": "#/components/parameters/ModelPub" }, { "$ref": "#/components/parameters/Nonce" }, { "$ref": "#/components/parameters/Timestamp" }],
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["model", "messages"], "properties": { "model": { "type": "string" }, "max_tokens": { "type": "integer" }, "messages": { "type": "array", "items": { "type": "object", "properties": { "role": { "type": "string" }, "content": { "type": "string", "description": "E2EE v2 ciphertext, hex" } } } } } } } } },
+        "security": [
+          {
+            "token": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/E2EEVersion"
+          },
+          {
+            "$ref": "#/components/parameters/ClientPub"
+          },
+          {
+            "$ref": "#/components/parameters/ModelPub"
+          },
+          {
+            "$ref": "#/components/parameters/Nonce"
+          },
+          {
+            "$ref": "#/components/parameters/Timestamp"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "model",
+                  "messages"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string"
+                  },
+                  "max_tokens": {
+                    "type": "integer"
+                  },
+                  "messages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "role": {
+                          "type": "string"
+                        },
+                        "content": {
+                          "type": "string",
+                          "description": "E2EE v2 ciphertext, hex"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
-          "200": { "description": "Encrypted completion. Headers: x-receipt-id, x-e2ee-applied, x-harness-charged, x-harness-credit, x-harness-trial-left" },
-          "400": { "description": "not E2EE (e2ee_required) or trial max_tokens too high", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-          "401": { "description": "missing or malformed key" },
-          "402": { "description": "no credit, or free messages used up", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+          "200": {
+            "description": "Encrypted completion. Headers: x-receipt-id, x-e2ee-applied, x-harness-charged, x-harness-credit, x-harness-trial-left"
+          },
+          "400": {
+            "description": "not E2EE (e2ee_required) or trial max_tokens too high",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "missing or malformed key"
+          },
+          "402": {
+            "description": "no credit, or free messages used up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
         }
       }
     },
     "/v1/credit": {
-      "get": { "summary": "Credit and free messages left for the key", "security": [{ "token": [] }], "responses": { "200": { "description": "{ credit, trial }" } } },
-      "post": { "summary": "Claim a payment as credit", "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["tx", "token"], "properties": { "tx": { "type": "string", "description": "Robinhood Chain transaction hash" }, "token": { "type": "string", "description": "the key whose sha256 was the memo or nonce" } } } } } }, "responses": { "200": { "description": "{ credited, credit, agent, tx }" }, "402": { "description": "no matching payment" }, "409": { "description": "already credited" } } }
+      "get": {
+        "summary": "Credit and free messages left for the key",
+        "security": [
+          {
+            "token": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{ credit, trial }"
+          }
+        }
+      },
+      "post": {
+        "summary": "Claim a payment as credit",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tx",
+                  "token"
+                ],
+                "properties": {
+                  "tx": {
+                    "type": "string",
+                    "description": "Robinhood Chain transaction hash"
+                  },
+                  "token": {
+                    "type": "string",
+                    "description": "the key whose sha256 was the memo or nonce"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "{ credited, credit, agent, tx }"
+          },
+          "402": {
+            "description": "no matching payment"
+          },
+          "409": {
+            "description": "already credited"
+          }
+        }
+      }
     },
-    "/v1/receipts/{id}": { "get": { "summary": "Signed receipt of one of your calls", "security": [{ "token": [] }], "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }], "responses": { "200": { "description": "ed25519-signed receipt" }, "404": { "description": "not a receipt of this key" } } } }
+    "/v1/receipts/{id}": {
+      "get": {
+        "summary": "Signed receipt of one of your calls",
+        "security": [
+          {
+            "token": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ed25519-signed receipt"
+          },
+          "404": {
+            "description": "not a receipt of this key"
+          }
+        }
+      }
+    },
+    "/v1/tools": {
+      "get": {
+        "summary": "The paid tools, their prices in USDG and the HARNESS holder discounts",
+        "responses": {
+          "200": {
+            "description": "catalog"
+          }
+        }
+      }
+    },
+    "/v1/tools/{name}": {
+      "post": {
+        "summary": "Quote a tool (free) or run it with confirm=true; charged only when it returns a result",
+        "security": [
+          {
+            "token": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "gas-now",
+                "wallet-balances",
+                "token-snapshot",
+                "contract-check",
+                "tx-explain",
+                "web-read"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "args": {
+                    "type": "object"
+                  },
+                  "confirm": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "a quote, or the result with charged_usdg"
+          },
+          "402": {
+            "description": "not enough credit"
+          },
+          "404": {
+            "description": "unknown tool"
+          },
+          "422": {
+            "description": "the tool failed; nothing charged"
+          }
+        }
+      }
+    }
   }
 }

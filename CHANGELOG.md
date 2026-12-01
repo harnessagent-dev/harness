@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0 · 2026-12-01
+
+Tools. Same contract, same gateway (redeploy the Worker).
+
+- Six small paid tools for agents on the gateway: `gas-now`, `wallet-balances`, `token-snapshot`, `contract-check`, `tx-explain`, `web-read`. A quote is free; a run is charged from credit only when the tool returns a result.
+- Holder discount: 20% off at 2M HARNESS, 40% off at 10M, read live from the wallet whose USDG bought the credit.
+- SDK: `ai.tools()`, `ai.quote()`, `ai.run()`. MCP: `harness_tools`, `harness_tool_run`.
+- Credit now records the paying wallet (pouch owner or USDG signer) next to the agent.
+- Site: [Tools](https://harnessagent.tech/tools/). Docs: [Tools](docs/tools.md).
+- Tests: tools against the real chain, Sourcify and the web (14), SDK and MCP (7).
+
 ## 0.5.0 · 2026-12-01
 
 OpenAI-compatible API. Same contract, same gateway, nothing redeployed.

@@ -1,6 +1,6 @@
 {
   "name": "harness",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Spending rules for AI agents on Robinhood Chain: daily budgets, payees and an approval line enforced by HarnessRules, pay-per-call (x402), and private AI in a TEE with end-to-end encryption, paid from a pouch, and a private chat for people.",
   "license": "MIT",
   "type": "module",
@@ -41,7 +41,8 @@
     "test:private": "node test/private.mjs",
     "test:chat": "node test/chat.mjs",
     "build:chat": "esbuild chat/core.js --bundle --minify --format=iife --global-name=HC --outfile=chat/chat.min.js && esbuild chat/core.js --bundle --format=esm --outfile=test/chat-core.mjs",
-    "test:openai": "node test/openai.mjs"
+    "test:openai": "node test/openai.mjs",
+    "test:tools": "node test/tools.mjs && node test/tools-sdk.mjs"
   },
   "dependencies": {
     "viem": "2.21.0"

@@ -84,5 +84,15 @@ export function createPrivateAI({ gateway, token, attestationFrom = PHALA } = {}
       receiptId: rid, verified: audit.verified, checks: audit.checks, session: audit.session,
     };
   }
-  return { ask, topUp, claim, credit, attestation };
+  /** Paid tools on the gateway. tools() lists them; quote() is free; run() is charged only when the tool returns a result. */
+  const tools = () => getJson(g + "/v1/tools");
+  const quote = async (name, args = {}) => (await getJson(`${g}/v1/tools/${name}`, { method: "POST", headers: { "content-type": "application/json", ...auth() }, body: JSON.stringify({ args }) })).quote;
+  async function run(name, args = {}) {
+    const r = await fetch(`${g}/v1/tools/${name}`, { method: "POST", headers: { "content-type": "application/json", ...auth() }, body: JSON.stringify({ args, confirm: true }) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 422) throw new Error(`${name} failed, nothing charged: ${j.error}`);
+    if (!r.ok) throw new Error(j.error?.message || `HTTP ${r.status}`);
+    return j;
+  }
+  return { ask, topUp, claim, credit, attestation, tools, quote, run };
 }

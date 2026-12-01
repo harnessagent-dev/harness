@@ -49,6 +49,8 @@ People can use the same enclave models at [harnessagent.tech/chat](https://harne
 
 Developers can use the official OpenAI client: add `fetch: harnessFetch()` from `harness/openai` and every request is encrypted on their machine. Details: [docs/api.md](docs/api.md).
 
+Agents can also run small paid tools through the gateway (chain reads, a web reader), charged only when a tool returns a result; HARNESS holders pay less. Details: [docs/tools.md](docs/tools.md).
+
 ```js
 import { createPrivateAI } from "harness/private";
 const ai = createPrivateAI({ gateway: "https://harness-ai.team-541.workers.dev", token: process.env.HARNESS_AI_TOKEN });
@@ -123,6 +125,7 @@ The agent simulates first. A payment the rules refuse is never signed, and the s
 - [MCP server](docs/mcp.md)
 - [Private AI](docs/private-ai.md)
 - [Chat](docs/chat.md)
+- [Tools for agents](docs/tools.md)
 - [OpenAI-compatible API](docs/api.md) · [OpenAPI description](docs/openapi.json)
 - [Security and limits](docs/security.md)
 - [Mainnet test, 30 Nov 2026](docs/mainnet-test.md)

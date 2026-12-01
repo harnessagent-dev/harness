@@ -42,6 +42,8 @@ const TOOLS = [
   { name: "harness_ask", description: "Ask an AI model privately. The prompt is end-to-end encrypted to a model running in a TEE (Phala confidential AI) and the answer comes back encrypted, so the gateway in between cannot read either. Returns the answer and whether the signed receipt verified. Paid from credit bought with a pouch payment (harness_ai_topup).", inputSchema: { type: "object", properties: { prompt: { type: "string" }, model: { type: "string", description: "model id from the gateway catalog, e.g. qwen/qwen3.8-27b", default: "qwen/qwen3.8-27b" }, system: { type: "string" }, max_tokens: { type: "number", default: 800 } }, required: ["prompt"], additionalProperties: false } },
   { name: "harness_ai_topup", description: "Buy private AI credit: the pouch pays the gateway in USDG (inside the pouch rules) and the gateway credits this agent's token.", inputSchema: { type: "object", properties: { amount: { type: "string", description: "USDG, e.g. \"0.5\"" } }, required: ["amount"], additionalProperties: false } },
   { name: "harness_ai_credit", description: "Private AI credit left at the gateway, in USDG.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "harness_tools", description: "List the paid tools on the Harness gateway (chain reads, a web reader) with their prices in USDG and the HARNESS holder discounts.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "harness_tool_run", description: "Run one gateway tool, paid from the same credit as private AI. Set confirm=false to get a free quote first. Charged only when the tool returns a result.", inputSchema: { type: "object", properties: { name: { type: "string", description: "tool name from harness_tools, e.g. tx-explain" }, args: { type: "object", description: "the tool's arguments, e.g. {\"hash\":\"0x…\"}" }, confirm: { type: "boolean", default: true } }, required: ["name"], additionalProperties: false } },
   { name: "harness_receipts", description: "Recent payments and requests of this pouch, read from Robinhood Chain, with transaction links.", inputSchema: { type: "object", properties: { limit: { type: "number", default: 10 } }, additionalProperties: false } },
 ];
 
@@ -88,6 +90,11 @@ async function callTool(h, name, args = {}) {
     }
     case "harness_ai_topup": { const c = await privateAI().topUp(h, args.amount); return `Paid ${c.credited} USDG to the gateway from the pouch (${EXPLORER}/tx/${c.payTx}). Credit now ${c.credit} USDG.`; }
     case "harness_ai_credit": return `Private AI credit: ${await privateAI().credit()} USDG`;
+    case "harness_tools": { const c = await privateAI().tools(); return c.tools.map((t) => `${t.name} · ${t.price_usdg} USDG · ${t.about} · args ${JSON.stringify(t.args)}`).join("\n") + "\nHolder discounts: " + c.discounts.map((d) => `${d.percent_off}% off at ${d.hold_harness.toLocaleString("en-US")} HARNESS`).join(", "); }
+    case "harness_tool_run": {
+      if (args.confirm === false) { const q = await privateAI().quote(args.name, args.args || {}); return `Quote for ${args.name}: ${q.price_usdg} USDG (list ${q.list_price_usdg}, ${q.discount.off}% off). Credit ${q.credit_usdg} USDG.`; }
+      const r = await privateAI().run(args.name, args.args || {}); return `${args.name} · charged ${r.charged_usdg} USDG · credit left ${r.credit_usdg} USDG\n` + JSON.stringify(r.result, null, 2);
+    }
     default: throw new Error(`unknown tool ${name}`);
   }
 }
