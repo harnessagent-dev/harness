@@ -13,7 +13,7 @@ kv.set("acct:" + (await sha(C)), JSON.stringify({ credit: 1000, agent: null }));
 
 console.log("· catalog and quotes");
 const cat = await call("GET", "/v1/tools");
-ok("catalog lists the tools with prices and discount tiers", cat.j.tools.length === 6 && cat.j.discounts.length === 2, cat.j.tools.map((t) => `${t.name} ${t.price_usdg}`).join(", "));
+ok("catalog lists the tools with prices and discount tiers", cat.j.tools.length === 8 && cat.j.discounts.length === 2, cat.j.tools.map((t) => `${t.name} ${t.price_usdg}`).join(", "));
 const q = await call("POST", "/v1/tools/token-snapshot", A, { args: { token: "0x5ee356737851731cb7f8c752a786b47c5dc507f1" } });
 ok("a request without confirm is a free quote", q.status === 200 && q.j.quote.price_usdg === 0.002 && kv.get("acct:" + (await sha(A))).includes("50000"));
 const qb = await call("POST", "/v1/tools/token-snapshot", B, {});

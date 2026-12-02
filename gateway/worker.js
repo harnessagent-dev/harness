@@ -40,9 +40,13 @@ const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart
 const sha256hex = async (s) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 const micro = (usdg) => Math.round(Number(usdg) * 1e6);
 async function rpc(method, params) {
-  const j = await (await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })).json();
-  if (j.error) throw new Error(j.error.message);
-  return j.result;
+  for (let i = 0; ; i++) { // the public RPC rate-limits bursts: wait and try again a few times
+    const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+    const j = r.status === 429 ? { error: { message: "rate limited", limited: true } } : await r.json().catch(() => ({ error: { message: "bad RPC reply", limited: true } }));
+    if (!j.error) return j.result;
+    if (i < 3 && (j.error.limited || /rate|limit|too many/i.test(j.error.message || ""))) { await new Promise((ok) => setTimeout(ok, 400 * (i + 1))); continue; }
+    throw new Error(j.error.message);
+  }
 }
 const bearer = (req) => (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
 async function account(env, token) {
@@ -256,12 +260,80 @@ async function runTool(req, env, name) {
   if (body.confirm !== true) return json({ quote, next: "send the same request with \"confirm\": true to run it" });
   if (a.credit < price) return err(402, "no_credit", `this run costs ${price / 1e6} USDG and the credit is ${a.credit / 1e6}; add credit first`);
   let result;
-  try { result = await tool.run(body.args || {}); }
+  try { result = await tool.run(body.args || {}, env); }
   catch (e) { return json({ ok: false, tool: name, charged_usdg: 0, error: e.message, credit_usdg: a.credit / 1e6 }, 422); } // no result, no charge
   const fresh = (await env.CREDITS.get("acct:" + a.id, "json")) || {};
   const left = Math.max(0, (fresh.credit || 0) - price);
   await env.CREDITS.put("acct:" + a.id, JSON.stringify({ ...fresh, credit: left }));
   return json({ ok: true, tool: name, charged_usdg: price / 1e6, discount_percent: d.off, credit_usdg: left / 1e6, result }, 200, { "x-harness-charged": String(price / 1e6), "x-harness-credit": String(left / 1e6) });
+}
+
+// ---------- Compute: a live GPU price index from providers' public APIs ----------
+// Harness rents no GPUs and takes no fee: it reads public price lists, normalizes them per GPU-hour, and links out.
+// Sources: Vast.ai (live marketplace offers, verified hosts only), RunPod (catalog list prices; flat $0.50 placeholders
+// skipped), Akash (network median). (Vultr was tried and dropped: its API refuses requests from Cloudflare Workers.)
+const GPU_TTL = 300;
+const gpuName = (s) => String(s || "").replace(/^NVIDIA[ _]/i, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+async function srcVast() {
+  const q = encodeURIComponent(JSON.stringify({ rentable: { eq: true }, verified: { eq: true }, type: "on-demand", limit: 400, order: [["dph_total", "asc"]] }));
+  const r = await fetch(`https://console.vast.ai/api/v0/bundles/?q=${q}`, { headers: { accept: "application/json" } });
+  if (!r.ok) throw new Error("vast.ai answered " + r.status);
+  return ((await r.json()).offers || []).filter((o) => o.num_gpus > 0 && o.dph_total > 0 && o.verification !== "deverified").map((o) => ({
+    gpu: gpuName(o.gpu_name), vram_gb: Math.round((o.gpu_ram || 0) / 102.4) / 10, gpus: o.num_gpus, provider: "Vast.ai", kind: "live offer",
+    region: String(o.geolocation || "").replace(/^,\s*/, "") || null, price_gpu_hr: +(o.dph_total / o.num_gpus).toFixed(4), price_total_hr: +o.dph_total.toFixed(4),
+    reliability: o.reliability2 != null ? +(o.reliability2 * 100).toFixed(1) : null, link: "https://cloud.vast.ai/create/" }));
+}
+async function srcRunpod() {
+  const r = await fetch("https://api.runpod.io/graphql", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ query: "{ gpuTypes { id displayName memoryInGb communityPrice securePrice } }" }) });
+  if (!r.ok) throw new Error("runpod answered " + r.status);
+  const out = [];
+  for (const g of (await r.json()).data?.gpuTypes || []) for (const [k, p] of [["Community Cloud", g.communityPrice], ["Secure Cloud", g.securePrice]]) {
+    if (!(p > 0) || p === 0.5) continue; // RunPod lists a flat $0.50 on GPUs a tier doesn't offer; skip those
+
+    out.push({ gpu: gpuName(g.displayName), vram_gb: g.memoryInGb, gpus: 1, provider: "RunPod", kind: "catalog price", region: k, price_gpu_hr: p, price_total_hr: p, reliability: null, link: "https://www.runpod.io/console/deploy" });
+  }
+  return out;
+}
+async function srcAkash() {
+  const r = await fetch("https://console-api.akash.network/v1/gpu-prices");
+  if (!r.ok) throw new Error("akash answered " + r.status);
+  return ((await r.json()).models || []).filter((m) => m.price && m.price.med > 0).map((m) => ({
+    gpu: m.model.toUpperCase().replace(/^RTX/, "RTX ").replace(/ADA$/, " Ada").replace(/TI$/, " Ti"), vram_gb: parseFloat(m.ram) || null, gpus: 1, provider: "Akash", kind: "network median",
+    region: `Akash network (${m.availability?.available ?? "?"}/${m.availability?.total ?? "?"} free)`, price_gpu_hr: m.price.med, price_total_hr: m.price.med, price_min: m.price.min, reliability: null, link: "https://console.akash.network/" }));
+}
+async function gpuSnapshot(env, fresh = false) {
+  if (!fresh) { const c = await env.CREDITS.get("gpu:snapshot", "json"); if (c && Date.now() - c.at < GPU_TTL * 1000) return c; }
+  const names = ["Vast.ai", "RunPod", "Akash"], res = await Promise.allSettled([srcVast(), srcRunpod(), srcAkash()]);
+  const rows = [], sources = {};
+  res.forEach((r, i) => { sources[names[i]] = r.status === "fulfilled" ? { ok: true, rows: r.value.length } : { ok: false, error: String(r.reason?.message || r.reason) }; if (r.status === "fulfilled") rows.push(...r.value); });
+  rows.sort((a, b) => a.price_gpu_hr - b.price_gpu_hr);
+  const snap = { at: Date.now(), read_utc: new Date().toISOString(), sources, rows };
+  if (rows.length) await env.CREDITS.put("gpu:snapshot", JSON.stringify(snap), { expirationTtl: 3600 });
+  return snap;
+}
+function gpuFilter(rows, a = {}) {
+  const q = String(a.gpu || "").toLowerCase().replace(/\s+/g, "");
+  return rows.filter((r) => (!q || r.gpu.toLowerCase().replace(/\s+/g, "").includes(q)) && (!a.min_vram_gb || (r.vram_gb || 0) >= Number(a.min_vram_gb)) && (!a.max_price || r.price_gpu_hr <= Number(a.max_price)) && (!a.provider || r.provider.toLowerCase() === String(a.provider).toLowerCase()));
+}
+/** Rough VRAM needed to run a model for inference: weights × bytes per parameter, plus 20% for KV cache and activations. */
+function gpuFit(rows, { params_b, precision = "fp16" }) {
+  const p = Number(params_b); if (!(p > 0 && p < 5000)) throw new Error("params_b must be the model size in billions of parameters, e.g. 70");
+  const bytes = { fp32: 4, fp16: 2, bf16: 2, fp8: 1, int8: 1, int4: 0.5 }[String(precision).toLowerCase()]; if (!bytes) throw new Error("precision must be fp32, fp16, bf16, fp8, int8 or int4");
+  const need = Math.ceil(p * bytes * 1.2 * 10) / 10;
+  const single = rows.filter((r) => r.gpus === 1 && r.vram_gb >= need).slice(0, 5);
+  const multi = rows.filter((r) => r.vram_gb > 0).map((r) => { const n = Math.ceil(need / r.vram_gb); return { ...r, gpus_needed: n, est_total_hr: +(n * r.price_gpu_hr).toFixed(4) }; })
+    .filter((r) => r.gpus_needed > 1 && r.gpus_needed <= 8).sort((a, b) => a.est_total_hr - b.est_total_hr).slice(0, 5);
+  return { model_params_b: p, precision, vram_needed_gb: need, rule: "weights (params × bytes per param) + 20% for KV cache and activations; a rough guide for inference, not a guarantee", cheapest_single_gpu: single, cheapest_multi_gpu: multi };
+}
+TOOLS["gpu-prices"] = { price: "0.001", about: "Live GPU rental prices per GPU-hour across Vast.ai, RunPod and Akash, cheapest first. Filter by GPU, VRAM, price or provider.", args: { gpu: "optional, e.g. 4090", min_vram_gb: "optional", max_price: "optional, USD per GPU-hour", provider: "optional", limit: "optional, default 10" },
+  run: async (a, env) => { const s = await gpuSnapshot(env); const m = gpuFilter(s.rows, a); return { read_utc: s.read_utc, matches: m.length, cheapest: m.slice(0, Math.min(50, Number(a.limit) || 10)), sources: s.sources }; } };
+TOOLS["gpu-fit"] = { price: "0.002", about: "How much VRAM a model needs to run, and the cheapest GPUs that fit it right now, single or multi-GPU.", args: { params_b: "model size in billions, e.g. 70", precision: "fp16 (default), bf16, fp8, int8 or int4" },
+  run: async (a, env) => { const s = await gpuSnapshot(env); return { read_utc: s.read_utc, ...gpuFit(s.rows, a) }; } };
+async function gpuRoute(url, env) {
+  const s = await gpuSnapshot(env); const a = Object.fromEntries(url.searchParams);
+  const rows = gpuFilter(s.rows, a);
+  return json({ read_utc: s.read_utc, cache_seconds: GPU_TTL, sources: s.sources, count: rows.length, rows: rows.slice(0, Math.min(1000, Number(a.limit) || 500)),
+    note: "Prices come from each provider's public API, per GPU-hour, before storage and bandwidth. Harness rents no GPUs, takes no fee and has no referral links: rent on the provider's own site." });
 }
 
 export default {
@@ -281,6 +353,7 @@ export default {
       if (req.method === "POST" && p === "/v1/credit") return credit(req, env);
       if (req.method === "POST" && p === "/v1/chat/completions") return chat(req, env);
       if (req.method === "GET" && p === "/v1/tools") return json(catalog());
+      if (req.method === "GET" && p === "/v1/gpu") return gpuRoute(url, env);
       const tm = p.match(/^\/v1\/tools\/([a-z0-9-]+)$/);
       if (req.method === "POST" && tm) return runTool(req, env, tm[1]);
       const m = p.match(/^\/v1\/receipts\/([\w-]+)$/);

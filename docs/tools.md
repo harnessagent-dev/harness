@@ -10,6 +10,8 @@ Small paid tools for AI agents on Robinhood Chain, served by the Harness gateway
 | `contract-check` | 0.002 | whether the source is verified on Sourcify, match type, name, compiler |
 | `tx-explain` | 0.003 | status, from, to, ETH value, gas, every token transfer in plain numbers |
 | `web-read` | 0.005 | the readable text of a public https page (up to 20,000 characters) |
+| `gpu-prices` | 0.001 | the cheapest live GPU rental offers matching a GPU, VRAM, price or provider ([gpu.md](gpu.md)) |
+| `gpu-fit` | 0.002 | the VRAM a model needs and the cheapest GPUs that fit it now ([gpu.md](gpu.md)) |
 
 ## How a run is charged
 

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Harness private AI gateway",
-    "version": "0.6.0",
+    "version": "0.7.0",
     "description": "OpenAI-compatible chat completions for open models running in a TEE (Phala confidential AI, Intel TDX). Requests must be end-to-end encrypted (E2EE v2, x25519-aes-256-gcm-hkdf-sha256); plaintext is refused. Use harnessFetch() from harness/openai with the official OpenAI client. Credit is bought on Robinhood Chain with a HarnessRules pouch payment (memo = sha256(token)) or a USDG transferWithAuthorization (nonce = sha256(token)) to the payee.",
     "license": {
       "name": "MIT",
@@ -370,6 +370,63 @@
           },
           "422": {
             "description": "the tool failed; nothing charged"
+          }
+        }
+      }
+    },
+    "/v1/gpu": {
+      "get": {
+        "summary": "Harness GPU Market: live GPU rental prices per GPU-hour from Vast.ai, RunPod and Akash, cheapest first. Free, no token. Cached 5 minutes.",
+        "parameters": [
+          {
+            "name": "gpu",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "part of the GPU name, e.g. 4090"
+          },
+          {
+            "name": "min_vram_gb",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "VRAM per GPU, at least"
+          },
+          {
+            "name": "max_price",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number"
+            },
+            "description": "USD per GPU-hour, at most"
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Vast.ai, RunPod or Akash"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "rows to return, default 500, at most 1000"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "read_utc, cache_seconds, sources (ok and rows per provider), count, rows[] (gpu, vram_gb, gpus, provider, kind, region, reliability, price_gpu_hr, price_total_hr, link), note"
           }
         }
       }

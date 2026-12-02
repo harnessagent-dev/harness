@@ -8,7 +8,7 @@ kv.set("acct:" + id, JSON.stringify({ credit: 20000, agent: null, owner: null })
 const srv = http.createServer(async (req, res) => { const ch = []; for await (const c of req) ch.push(c); const r = await worker.fetch(new Request("http://gw" + req.url, { method: req.method, headers: req.headers, body: ch.length ? Buffer.concat(ch) : undefined }), env); res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer())); });
 await new Promise((r) => srv.listen(0, "127.0.0.1", r)); const G = `http://127.0.0.1:${srv.address().port}`;
 const ai = createPrivateAI({ gateway: G, token });
-ok("sdk: tools()", (await ai.tools()).tools.length === 6);
+ok("sdk: tools()", (await ai.tools()).tools.length === 8);
 ok("sdk: quote() is free", (await ai.quote("gas-now")).price_usdg === 0.0005 && JSON.parse(kv.get("acct:" + id)).credit === 20000);
 const r = await ai.run("gas-now"); ok("sdk: run() charges on success", r.ok && r.charged_usdg === 0.0005 && r.credit_usdg === 0.0195);
 ok("sdk: a failed run throws and charges nothing", /nothing charged/.test(await ai.run("tx-explain", { hash: "0x" + "00".repeat(32) }).then(() => "", (e) => e.message)) && JSON.parse(kv.get("acct:" + id)).credit === 19500);

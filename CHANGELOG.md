@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0 · 2026-12-02
+
+Harness GPU Market. Same contract, same gateway (redeploy the Worker).
+
+- [harnessagent.tech/gpu-market](https://harnessagent.tech/gpu-market/): live GPU rental prices from Vast.ai, RunPod and Akash on one table, per GPU-hour, read from their public APIs and cached 5 minutes. Filters, and a calculator for the VRAM a model needs. Harness rents no GPUs, takes no fee and has no referral links.
+- The GPU agent: ask in any language what you want to run and your budget. An open model in an Intel TDX enclave picks from the live table, end-to-end encrypted, with the enclave receipt checked in the page. Picks are offer ids; prices shown come from the table, ids not in it or with too little VRAM are removed in code, and code shows the cheapest offer that fits next to the model's picks. Uses the Chat key: free questions a day, then Chat credit.
+- Gateway: free `GET /v1/gpu` with filters; two paid tools, `gpu-prices` (0.001 USDG) and `gpu-fit` (0.002 USDG), with the HARNESS holder discount.
+- Gateway: Robinhood Chain RPC calls retry when the public RPC rate-limits.
+- Site: link previews (Open Graph and X cards) with an image for every page, canonical URLs, a sitemap and robots.txt, a favicon.
+- Docs: [GPU Market](docs/gpu.md). Tests: the GPU index against the live providers (11), the GPU agent (12).
+
 ## 0.6.0 · 2026-12-01
 
 Tools. Same contract, same gateway (redeploy the Worker).

@@ -49,7 +49,9 @@ People can use the same enclave models at [harnessagent.tech/chat](https://harne
 
 Developers can use the official OpenAI client: add `fetch: harnessFetch()` from `harness/openai` and every request is encrypted on their machine. Details: [docs/api.md](docs/api.md).
 
-Agents can also run small paid tools through the gateway (chain reads, a web reader), charged only when a tool returns a result; HARNESS holders pay less. Details: [docs/tools.md](docs/tools.md).
+Agents can also run small paid tools through the gateway (chain reads, a web reader, GPU prices), charged only when a tool returns a result; HARNESS holders pay less. Details: [docs/tools.md](docs/tools.md).
+
+Anyone can compare live GPU rental prices across Vast.ai, RunPod and Akash at [harnessagent.tech/gpu-market](https://harnessagent.tech/gpu-market/), and ask an agent in an enclave which GPU fits their model. Harness rents no GPUs. Details: [docs/gpu.md](docs/gpu.md).
 
 ```js
 import { createPrivateAI } from "harness/private";
