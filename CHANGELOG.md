@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 · 2026-12-02
+
+HARNESS holders. Same contract, same gateway (redeploy the Worker and add a Cron Trigger).
+
+- Link a wallet to a Harness key with one free signature. The gateway hashes the message itself (keccak256) and recovers the signer with Robinhood Chain's `ecrecover` precompile, so the Worker still has no crypto library and no key. Gateway: an optional `RPC_URL` secret for a private Robinhood Chain RPC (the public RPC rate-limits Cloudflare's shared addresses and stays as the fallback); rate-limited calls switch endpoint and retry longer. Nothing is locked or moved.
+- Free messages for holders: 20 a day at 2M HARNESS, 50 at 10M (3 without), in the GPU agent and in Chat, counted per wallet, with their own daily budget.
+- GPU Watch: holders set price alerts on the GPU index (3 alerts at 2M, 10 at 10M). A Cron Trigger checks the live table every 5 minutes and notifies by webhook (Discord and Slack formats), or by Telegram when the gateway has a bot. At most once per 6 hours per alert unless the price drops 5% more; alerts pause while the wallet holds under 2M.
+- Site: "Hold HARNESS, get more" and GPU Watch on [harnessagent.tech/gpu-market](https://harnessagent.tech/gpu-market/#holders).
+- Docs: [Holders](docs/holders.md). Tests: holders and GPU Watch (21).
+
 ## 0.7.0 · 2026-12-02
 
 Harness GPU Market. Same contract, same gateway (redeploy the Worker).

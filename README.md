@@ -53,6 +53,8 @@ Agents can also run small paid tools through the gateway (chain reads, a web rea
 
 Anyone can compare live GPU rental prices across Vast.ai, RunPod and Akash at [harnessagent.tech/gpu-market](https://harnessagent.tech/gpu-market/), and ask an agent in an enclave which GPU fits their model. Harness rents no GPUs. Details: [docs/gpu.md](docs/gpu.md).
 
+HARNESS holders link a wallet with one free signature and get more: 20 to 50 free messages a day and GPU Watch price alerts. Nothing is locked or moved. Details: [docs/holders.md](docs/holders.md).
+
 ```js
 import { createPrivateAI } from "harness/private";
 const ai = createPrivateAI({ gateway: "https://harness-ai.team-541.workers.dev", token: process.env.HARNESS_AI_TOKEN });

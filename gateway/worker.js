@@ -18,6 +18,11 @@
 //   var      FREE_MODELS       optional, comma-separated models the trial may use (default: three cheap TEE models)
 //   Tools: GET /v1/tools lists small paid tools (chain reads, a web reader); POST /v1/tools/<name> quotes, and runs with confirm.
 //   var      FREE_MAX_TOKENS   optional, largest max_tokens a trial request may ask for (default 800)
+//   var      HOLDER_DAILY_USD  optional, most free messages for HARNESS holders may spend per UTC day, at Phala cost (default 1)
+//   cron     */5 * * * *       Cron Trigger for GPU Watch alerts (Settings → Triggers → Cron Triggers)
+//   secret   RPC_URL           recommended, a private Robinhood Chain RPC URL (Alchemy, QuickNode, Chainstack); the public
+//                              RPC rate-limits Cloudflare's shared addresses and stays as the fallback
+//   secret   TG_TOKEN, var TG_BOT   optional, a Telegram bot token and its username, for GPU Watch alerts by Telegram
 //
 // Credit can be bought two ways, both read from Robinhood Chain, neither needs a key on the server:
 //   1. a Harness pouch payment to PAYEE with memo sha256(token) (agents)
@@ -32,19 +37,24 @@ const AUTH_USED = "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479
 const TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const FREE_MODELS = "z-ai/glm-5.3-flash,google/gemma-4-31b-it,openai/gpt-oss-120b";
 const E2EE_HEADERS = ["x-e2ee-version", "x-client-pub-key", "x-model-pub-key", "x-e2ee-nonce", "x-e2ee-timestamp"];
-const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type," + E2EE_HEADERS.join(","), "access-control-expose-headers": "x-receipt-id,x-e2ee-applied,x-e2ee-version,x-e2ee-algo,x-harness-charged,x-harness-credit,x-harness-trial-left", "access-control-allow-methods": "GET,POST,OPTIONS" };
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization,content-type," + E2EE_HEADERS.join(","), "access-control-expose-headers": "x-receipt-id,x-e2ee-applied,x-e2ee-version,x-e2ee-algo,x-harness-charged,x-harness-credit,x-harness-trial-left", "access-control-allow-methods": "GET,POST,DELETE,OPTIONS" };
 
 const json = (o, status = 200, h = {}) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json", ...CORS, ...h } });
 const err = (status, code, message) => json({ error: { code, message } }, status);
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const sha256hex = async (s) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 const micro = (usdg) => Math.round(Number(usdg) * 1e6);
+// RPC: a private endpoint from the RPC_URL secret if set (e.g. Alchemy, QuickNode, Chainstack), else the public one.
+// The public RPC rate-limits Cloudflare's shared addresses, so a rate-limited call also tries the other endpoint.
+let RPC_URLS = [RPC];
+const useRpc = (env) => { RPC_URLS = env.RPC_URL && /^https:\/\//.test(env.RPC_URL) ? [env.RPC_URL, RPC] : [RPC]; };
 async function rpc(method, params) {
-  for (let i = 0; ; i++) { // the public RPC rate-limits bursts: wait and try again a few times
-    const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  for (let i = 0; ; i++) { // rate-limited: switch endpoint if there is another, wait and try again a few times
+    const url = RPC_URLS[i % RPC_URLS.length];
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
     const j = r.status === 429 ? { error: { message: "rate limited", limited: true } } : await r.json().catch(() => ({ error: { message: "bad RPC reply", limited: true } }));
     if (!j.error) return j.result;
-    if (i < 3 && (j.error.limited || /rate|limit|too many/i.test(j.error.message || ""))) { await new Promise((ok) => setTimeout(ok, 400 * (i + 1))); continue; }
+    if (i < 6 && (j.error.limited || /rate|limit|too many|capacity|exceeded/i.test(j.error.message || ""))) { if (RPC_URLS.length < 2 || i % 2) await new Promise((ok) => setTimeout(ok, 300 * 2 ** (i >> (RPC_URLS.length - 1)) + Math.random() * 300)); continue; }
     throw new Error(j.error.message);
   }
 }
@@ -101,10 +111,13 @@ const day = () => new Date().toISOString().slice(0, 10);
 const freeN = (env) => Number(env.FREE_MESSAGES ?? "3");
 async function trialStatus(req, env, a) {
   const d = day(), ip = req.headers.get("cf-connecting-ip") || "unknown";
-  const [n, nip, usd] = await Promise.all([env.CREDITS.get(`trial:${d}:${a.id}`), env.CREDITS.get(`trialip:${d}:${ip}`), env.CREDITS.get(`trialusd:${d}`)]);
-  const max = freeN(env), budget = Number(env.FREE_DAILY_USD ?? "0.5");
-  const used = Math.max(Number(n || 0), Math.floor(Number(nip || 0) / 3)); // an IP may carry 3 visitors' worth
-  return { d, ip, n: Number(n || 0), nip: Number(nip || 0), usd: Number(usd || 0), left: max > 0 && Number(usd || 0) < budget ? Math.max(0, max - used) : 0, max, budget,
+  const h = freeN(env) > 0 ? await holderStatus(env, a.id).catch(() => null) : null;
+  const holder = h && h.free_per_day > 0 ? h : null; // holders: a bigger allowance per wallet, their own daily budget, no IP limit
+  const usdKey = holder ? `trialusdh:${d}` : `trialusd:${d}`;
+  const [n, nip, usd, nw] = await Promise.all([env.CREDITS.get(`trial:${d}:${a.id}`), env.CREDITS.get(`trialip:${d}:${ip}`), env.CREDITS.get(usdKey), holder ? env.CREDITS.get(`trialw:${d}:${holder.wallet}`) : null]);
+  const max = holder ? holder.free_per_day : freeN(env), budget = holder ? Number(env.HOLDER_DAILY_USD ?? "1") : Number(env.FREE_DAILY_USD ?? "0.5");
+  const used = holder ? Math.max(Number(n || 0), Number(nw || 0)) : Math.max(Number(n || 0), Math.floor(Number(nip || 0) / 3)); // an IP may carry 3 visitors' worth
+  return { d, ip, n: Number(n || 0), nip: Number(nip || 0), nw: Number(nw || 0), wallet: holder?.wallet || null, holder: h, usdKey, usd: Number(usd || 0), left: max > 0 && Number(usd || 0) < budget ? Math.max(0, max - used) : 0, max, budget,
     models: String(env.FREE_MODELS || FREE_MODELS).split(",").map((x) => x.trim()).filter(Boolean), maxTokens: Number(env.FREE_MAX_TOKENS || "800") };
 }
 async function trialCheck(req, env, a, body) {
@@ -124,7 +137,8 @@ async function trialSpend(env, t, cost) {
   await Promise.all([
     env.CREDITS.put(`trial:${t.d}:${t.id}`, String(t.n + 1), ttl),
     env.CREDITS.put(`trialip:${t.d}:${t.ip}`, String(t.nip + 1), ttl),
-    env.CREDITS.put(`trialusd:${t.d}`, String(t.usd + cost), ttl),
+    env.CREDITS.put(t.usdKey, String(t.usd + cost), ttl),
+    t.wallet ? env.CREDITS.put(`trialw:${t.d}:${t.wallet}`, String(t.nw + 1), ttl) : null,
   ]);
 }
 
@@ -336,24 +350,214 @@ async function gpuRoute(url, env) {
     note: "Prices come from each provider's public API, per GPU-hour, before storage and bandwidth. Harness rents no GPUs, takes no fee and has no referral links: rent on the provider's own site." });
 }
 
+
+// ---------- HARNESS holders: link a wallet once, get more free messages and GPU Watch ----------
+// A key is linked to a wallet by one free signature (personal_sign) in the wallet. The gateway hashes the message
+// with keccak256 here and recovers the signer with the ecrecover precompile through Robinhood Chain's RPC, so
+// this Worker needs no crypto library and holds no key. Perks follow the wallet's HARNESS balance, read from the
+// chain (cached 10 minutes). Nothing is locked or moved. Free messages are counted per wallet, so one wallet
+// linked to many keys still gets one allowance.
+const PERKS = [{ min: 10_000_000, free: 50, alerts: 10 }, { min: 2_000_000, free: 20, alerts: 3 }];
+const LINK_TTL = 15 * 60; // a link signature is accepted for 15 minutes after it was made
+const linkMessage = (id, wallet, issued) =>
+  `Harness holder link\n\nThis links a Harness key to my wallet so Harness can read my HARNESS balance. It moves nothing and costs nothing.\n\nWallet: ${wallet.toLowerCase()}\nKey: ${id}\nIssued: ${issued}`;
+// keccak256 (Ethereum's hash), small and dependency-free, for the personal_sign message hash
+const KRC = [1n, 0x8082n, 0x800000000000808an, 0x8000000080008000n, 0x808bn, 0x80000001n, 0x8000000080008081n, 0x8000000000008009n, 0x8an, 0x88n, 0x80008009n, 0x8000000an, 0x8000808bn, 0x800000000000008bn, 0x8000000000008089n, 0x8000000000008003n, 0x8000000000008002n, 0x8000000000000080n, 0x800an, 0x800000008000000an, 0x8000000080008081n, 0x8000000000008080n, 0x80000001n, 0x8000000080008008n];
+const KROT = [0, 1, 62, 28, 27, 36, 44, 6, 55, 20, 3, 10, 43, 25, 39, 41, 45, 15, 21, 8, 18, 2, 61, 56, 14], M64 = (1n << 64n) - 1n;
+const rotl = (x, n) => (n === 0 ? x : ((x << BigInt(n)) | (x >> BigInt(64 - n))) & M64);
+function keccak256(bytes) {
+  const rate = 136, len = bytes.length, padLen = rate - (len % rate), m = new Uint8Array(len + padLen);
+  m.set(bytes); m[len] ^= 0x01; m[m.length - 1] ^= 0x80;
+  const A = new Array(25).fill(0n);
+  for (let off = 0; off < m.length; off += rate) {
+    for (let i = 0; i < rate / 8; i++) { let v = 0n; for (let b = 7; b >= 0; b--) v = (v << 8n) | BigInt(m[off + i * 8 + b]); A[i] ^= v; }
+    for (let r = 0; r < 24; r++) {
+      const C = [0, 1, 2, 3, 4].map((x) => A[x] ^ A[x + 5] ^ A[x + 10] ^ A[x + 15] ^ A[x + 20]);
+      for (let x = 0; x < 5; x++) { const D = C[(x + 4) % 5] ^ rotl(C[(x + 1) % 5], 1); for (let y = 0; y < 25; y += 5) A[x + y] ^= D; }
+      const B = new Array(25);
+      for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) B[y + 5 * ((2 * x + 3 * y) % 5)] = rotl(A[x + 5 * y], KROT[x + 5 * y]);
+      for (let x = 0; x < 5; x++) for (let y = 0; y < 25; y += 5) A[x + y] = B[x + y] ^ (~B[((x + 1) % 5) + y] & M64 & B[((x + 2) % 5) + y]);
+      A[0] ^= KRC[r];
+    }
+  }
+  let out = ""; for (let i = 0; i < 4; i++) for (let b = 0; b < 8; b++) out += Number((A[i] >> BigInt(8 * b)) & 0xffn).toString(16).padStart(2, "0");
+  return "0x" + out;
+}
+async function recoverSigner(message, signature) {
+  const sig = String(signature || "").replace(/^0x/, "");
+  if (!/^[0-9a-fA-F]{130}$/.test(sig)) throw new Error("signature must be 65 bytes of hex");
+  const bytes = new TextEncoder().encode(message), pre = new TextEncoder().encode("\x19Ethereum Signed Message:\n" + bytes.length);
+  const hash = keccak256(new Uint8Array([...pre, ...bytes]));
+  let v = parseInt(sig.slice(128, 130), 16); if (v < 27) v += 27;
+  const out = await rpc("eth_call", [{ to: "0x0000000000000000000000000000000000000001", data: hash + v.toString(16).padStart(64, "0") + sig.slice(0, 128) }, "latest"]);
+  if (!out || out.length < 66 || /^0x0*$/.test(out)) throw new Error("the signature does not recover to a wallet");
+  return "0x" + out.slice(-40).toLowerCase();
+}
+async function holderOf(env, wallet) {
+  if (!isAddr(wallet)) return null;
+  const w = wallet.toLowerCase(), k = "hold:" + w;
+  let c = await env.CREDITS.get(k, "json");
+  if (!c || Date.now() - c.at > 10 * 60 * 1000) {
+    c = { held: ((await callU(HARNESS, "0x70a08231" + pad(w))) / 10n ** 18n).toString(), at: Date.now() };
+    await env.CREDITS.put(k, JSON.stringify(c), { expirationTtl: 3600 });
+  }
+  const p = PERKS.find((t) => BigInt(c.held) >= BigInt(t.min));
+  return { wallet: w, held: c.held, free_per_day: p ? p.free : 0, alerts: p ? p.alerts : 0, tier_min: p ? p.min : null, read_at: new Date(c.at).toISOString() };
+}
+const linkOf = (env, id) => env.CREDITS.get("link:" + id, "json");
+async function holderStatus(env, id) { const l = await linkOf(env, id); return l ? holderOf(env, l.wallet) : null; }
+async function holderLink(req, env) {
+  const a = await account(env, bearer(req));
+  if (!a) return err(401, "unauthorized", "send Authorization: Bearer <64-hex token>");
+  const { wallet, issued, signature } = await req.json().catch(() => ({}));
+  if (!isAddr(wallet)) return err(400, "bad_wallet", "wallet must be a 0x address");
+  const t = Date.parse(issued || "");
+  if (!(t > 0) || Date.now() - t > LINK_TTL * 1000 || t - Date.now() > 120 * 1000) return err(400, "stale", "sign a fresh message: it is accepted for 15 minutes");
+  let signer;
+  try { signer = await recoverSigner(linkMessage(a.id, wallet, issued), signature); } catch (e) { return err(400, "bad_signature", e.message); }
+  if (signer !== wallet.toLowerCase()) return err(400, "wrong_signer", "the message was not signed by that wallet");
+  await env.CREDITS.put("link:" + a.id, JSON.stringify({ wallet: signer, at: Date.now() }));
+  return json({ linked: true, holder: await holderOf(env, signer), perks: PERKS.slice().reverse() });
+}
+async function holderUnlink(req, env) {
+  const a = await account(env, bearer(req));
+  if (!a) return err(401, "unauthorized", "send Authorization: Bearer <64-hex token>");
+  await env.CREDITS.delete("link:" + a.id);
+  return json({ linked: false });
+}
+
+// GPU Watch: holders set a price alert on the GPU index; a Cron Trigger (every 5 minutes) checks it and notifies
+// by webhook (Discord and Slack webhooks get their own format) or Telegram. One alert notifies at most once per
+// 6 hours unless the price drops another 5%. Alerts pause while the wallet holds less than the lowest tier.
+const publicHttps = (s) => { try { const u = new URL(s); return u.protocol === "https:" && !/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[)/.test(u.hostname) && !u.hostname.endsWith(".local") && u.hostname.includes("."); } catch { return false; } };
+async function alertsRoute(req, env, url) {
+  const a = await account(env, bearer(req));
+  if (!a) return err(401, "unauthorized", "send Authorization: Bearer <64-hex token>");
+  const key = "alerts:" + a.id, list = (await env.CREDITS.get(key, "json")) || [];
+  const h = await holderStatus(env, a.id), m = url.pathname.match(/^\/v1\/gpu\/alerts\/([a-z0-9]+)(\/test)?$/);
+  if (req.method === "GET") return json({ holder: h, alerts: list, telegram: !!(env.TG_TOKEN && env.TG_BOT) });
+  if (req.method === "DELETE" && m) { const left = list.filter((x) => x.id !== m[1]); await env.CREDITS.put(key, JSON.stringify(left)); return json({ alerts: left }); }
+  if (req.method === "POST" && m && m[2]) {
+    const al = list.find((x) => x.id === m[1]); if (!al) return err(404, "not_found", "no such alert");
+    const ok = await notify(env, al, `Harness GPU Watch: test message for your alert (${alertLabel(al)}). Real alerts look like this, with the offer and its price.`, null);
+    return ok ? json({ sent: true }) : err(502, "not_delivered", al.deliver.type === "telegram" && !al.deliver.chat ? "open the Telegram link first, then press Start" : "the destination did not accept the message");
+  }
+  if (req.method !== "POST" || m) return err(405, "method", "use GET, POST, DELETE /v1/gpu/alerts/<id> or POST /v1/gpu/alerts/<id>/test");
+  if (!h || !h.alerts) return err(403, "holders_only", `GPU Watch is for wallets holding ${PERKS.at(-1).min.toLocaleString("en-US")} HARNESS or more: link a wallet first (POST /v1/holder/link)`);
+  if (list.length >= h.alerts) return err(403, "alert_limit", `this wallet's tier allows ${h.alerts} alerts; delete one first`);
+  const b = await req.json().catch(() => ({}));
+  const max = Number(b.max_price);
+  if (!(max > 0 && max < 1000)) return err(400, "bad_price", "max_price is US dollars per GPU-hour, e.g. 0.35");
+  let deliver;
+  if (b.deliver === "telegram") {
+    if (!(env.TG_TOKEN && env.TG_BOT)) return err(400, "no_telegram", "Telegram is not set up on this gateway; use a webhook");
+    deliver = { type: "telegram", code: hex(crypto.getRandomValues(new Uint8Array(8))), chat: null };
+  } else {
+    if (!publicHttps(b.webhook)) return err(400, "bad_webhook", "webhook must be a public https URL (Discord and Slack webhooks work)");
+    deliver = { type: "webhook", url: b.webhook };
+  }
+  const al = { id: hex(crypto.getRandomValues(new Uint8Array(5))), gpu: String(b.gpu || "").slice(0, 40), min_vram_gb: Number(b.min_vram_gb) || 0, provider: String(b.provider || "").slice(0, 20), max_price: max, deliver, created: new Date().toISOString(), last_sent: null, last_price: null, status: deliver.type === "telegram" ? "waiting for Telegram: open the link and press Start" : "watching" };
+  list.push(al); await env.CREDITS.put(key, JSON.stringify(list));
+  if (deliver.type === "telegram") await env.CREDITS.put("tgcode:" + deliver.code, JSON.stringify({ acct: a.id, alert: al.id }), { expirationTtl: 60 * 60 * 24 * 7 });
+  return json({ alert: al, connect: deliver.type === "telegram" ? `https://t.me/${env.TG_BOT}?start=${deliver.code}` : null, alerts: list });
+}
+const money = (v) => "$" + (v < 1 ? v.toFixed(3) : v.toFixed(2));
+const alertLabel = (al) => `${al.gpu || "any GPU"}${al.min_vram_gb ? `, ${al.min_vram_gb} GB+` : ""}${al.provider ? `, ${al.provider}` : ""}, at most ${money(al.max_price)}/GPU-hour`;
+async function notify(env, al, text, offer) {
+  try {
+    if (al.deliver.type === "telegram") {
+      if (!al.deliver.chat || !env.TG_TOKEN) return false;
+      const r = await fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: al.deliver.chat, text, disable_web_page_preview: true }) });
+      return r.ok;
+    }
+    const u = al.deliver.url;
+    const body = /discord(app)?\.com\/api\/webhooks\//.test(u) ? { content: text } : /hooks\.slack\.com\//.test(u) ? { text } : { type: "harness.gpu_watch", text, alert: { id: al.id, gpu: al.gpu, min_vram_gb: al.min_vram_gb, provider: al.provider, max_price: al.max_price }, offer };
+    const r = await fetch(u, { method: "POST", headers: { "content-type": "application/json", "user-agent": "harness-gpu-watch/1.0" }, body: JSON.stringify(body) });
+    return r.ok;
+  } catch { return false; }
+}
+async function telegramUpdates(env) { // reads /start <code> messages, so no Telegram webhook has to be set up
+  if (!(env.TG_TOKEN && env.TG_BOT)) return;
+  const off = Number((await env.CREDITS.get("tg:offset")) || 0);
+  const j = await (await fetch(`https://api.telegram.org/bot${env.TG_TOKEN}/getUpdates?timeout=0&offset=${off}`)).json().catch(() => ({}));
+  let next = off;
+  for (const u of j.result || []) {
+    next = Math.max(next, u.update_id + 1);
+    const t = u.message?.text || "", code = (t.match(/^\/start\s+([0-9a-f]{16})$/) || [])[1];
+    if (!code) continue;
+    const ref = await env.CREDITS.get("tgcode:" + code, "json"); if (!ref) continue;
+    const key = "alerts:" + ref.acct, list = (await env.CREDITS.get(key, "json")) || [];
+    const al = list.find((x) => x.id === ref.alert); if (!al) continue;
+    al.deliver.chat = u.message.chat.id; al.status = "watching";
+    await env.CREDITS.put(key, JSON.stringify(list)); await env.CREDITS.delete("tgcode:" + code);
+    await notify(env, al, `Harness GPU Watch is on: ${alertLabel(al)}. You'll get a message here when an offer matches.`, null);
+  }
+  if (next !== off) await env.CREDITS.put("tg:offset", String(next));
+}
+async function runAlerts(env) {
+  await telegramUpdates(env).catch(() => {});
+  const s = await gpuSnapshot(env);
+  let cursor, sent = 0, checked = 0;
+  do {
+    const page = await env.CREDITS.list({ prefix: "alerts:", cursor });
+    for (const { name } of page.keys) {
+      const list = (await env.CREDITS.get(name, "json")) || []; if (!list.length) continue;
+      const h = await holderStatus(env, name.slice(7));
+      let changed = false;
+      for (const al of list) {
+        checked++;
+        if (!h || !h.alerts) { if (!al.status.startsWith("paused")) { al.status = `paused: the linked wallet holds under ${PERKS.at(-1).min.toLocaleString("en-US")} HARNESS`; changed = true; } continue; }
+        if (al.status.startsWith("paused")) { al.status = "watching"; changed = true; }
+        if (al.deliver.type === "telegram" && !al.deliver.chat) continue;
+        const best = gpuFilter(s.rows, { gpu: al.gpu, min_vram_gb: al.min_vram_gb, provider: al.provider, max_price: al.max_price })[0];
+        if (!best) continue;
+        const quiet = al.last_sent && Date.now() - Date.parse(al.last_sent) < 6 * 3600 * 1000 && !(best.price_gpu_hr < al.last_price * 0.95);
+        if (quiet) continue;
+        const text = `Harness GPU Watch: ${best.gpus > 1 ? best.gpus + "× " : ""}${best.gpu}${best.vram_gb ? ` (${best.vram_gb} GB)` : ""} on ${best.provider} is ${money(best.price_gpu_hr)}/GPU-hour, under your ${money(al.max_price)}. Read ${s.read_utc.slice(11, 16)} UTC. Rent on the provider's site: ${best.link}`;
+        if (await notify(env, al, text, best)) { al.last_sent = new Date().toISOString(); al.last_price = best.price_gpu_hr; al.status = "watching"; sent++; changed = true; }
+        else { al.status = "watching (last delivery failed)"; changed = true; }
+      }
+      if (changed) await env.CREDITS.put(name, JSON.stringify(list));
+    }
+    cursor = page.list_complete ? null : page.cursor;
+  } while (cursor);
+  return { checked, sent, read_utc: s.read_utc };
+}
+
 export default {
+  async scheduled(event, env, ctx) { useRpc(env); ctx.waitUntil(runAlerts(env)); }, // Cron Trigger, e.g. every 5 minutes: GPU Watch
   async fetch(req, env) {
+    useRpc(env);
     const url = new URL(req.url), p = url.pathname;
     try {
       if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
-      if (req.method === "GET" && (p === "/" || p === "/v1")) return json({ name: "harness private ai gateway", payee: env.PAYEE, usdg: USDG, chain_id: 4663, markup: Number(env.MARKUP || "1"), upstream: PHALA, e2ee: "v2 required", docs: "https://github.com/harnessagent-dev/harness/blob/main/docs/private-ai.md" });
+      if (req.method === "GET" && (p === "/" || p === "/v1")) return json({ name: "harness private ai gateway", payee: env.PAYEE, usdg: USDG, chain_id: 4663, markup: Number(env.MARKUP || "1"), upstream: PHALA, e2ee: "v2 required", holder_perks: PERKS.slice().reverse(), gpu_watch: { telegram_bot: env.TG_BOT || null }, docs: "https://github.com/harnessagent-dev/harness/blob/main/docs/private-ai.md" });
       if (req.method === "GET" && p === "/v1/models") return fetch(PHALA + "/models").then(async (r) => new Response(await r.arrayBuffer(), { status: r.status, headers: { ...CORS, "content-type": "application/json" } }));
       if (req.method === "GET" && p === "/v1/attestation") return fetch(`${PHALA}/aci/attestation?nonce=${encodeURIComponent(url.searchParams.get("nonce") || "")}`).then(async (r) => new Response(await r.arrayBuffer(), { status: r.status, headers: { ...CORS, "content-type": "application/json" } }));
       if (req.method === "GET" && p === "/v1/credit") {
         const a = await account(env, bearer(req));
         if (!a) return err(401, "unauthorized", "send Authorization: Bearer <token>");
         const t = await trialStatus(req, env, a);
-        return json({ credit: a.credit / 1e6, trial: { left: t.left, per_day: t.max, models: t.models, max_tokens: t.maxTokens } });
+        return json({ credit: a.credit / 1e6, trial: { left: t.left, per_day: t.max, models: t.models, max_tokens: t.maxTokens }, holder: t.holder || null });
       }
       if (req.method === "POST" && p === "/v1/credit") return credit(req, env);
       if (req.method === "POST" && p === "/v1/chat/completions") return chat(req, env);
       if (req.method === "GET" && p === "/v1/tools") return json(catalog());
       if (req.method === "GET" && p === "/v1/gpu") return gpuRoute(url, env);
+      if (p === "/v1/gpu/alerts" || p.startsWith("/v1/gpu/alerts/")) return alertsRoute(req, env, url);
+      if (req.method === "POST" && p === "/v1/holder/link") return holderLink(req, env);
+      if (req.method === "POST" && p === "/v1/holder/unlink") return holderUnlink(req, env);
+      if (req.method === "GET" && p === "/v1/holder") {
+        const w = url.searchParams.get("wallet");
+        return json({ holder: isAddr(w) ? await holderOf(env, w) : null, perks: PERKS.slice().reverse(), tool_discounts: TIERS.slice().reverse(), message: "POST /v1/holder/link with { wallet, issued, signature }: sign the text from GET /v1/holder/message?wallet=…&issued=… with personal_sign" });
+      }
+      if (req.method === "GET" && p === "/v1/holder/message") {
+        const a = await account(env, bearer(req));
+        if (!a) return err(401, "unauthorized", "send Authorization: Bearer <64-hex token>");
+        const w = url.searchParams.get("wallet"), issued = url.searchParams.get("issued") || new Date().toISOString();
+        if (!isAddr(w)) return err(400, "bad_wallet", "wallet must be a 0x address");
+        return json({ message: linkMessage(a.id, w, issued), issued });
+      }
       const tm = p.match(/^\/v1\/tools\/([a-z0-9-]+)$/);
       if (req.method === "POST" && tm) return runTool(req, env, tm[1]);
       const m = p.match(/^\/v1\/receipts\/([\w-]+)$/);

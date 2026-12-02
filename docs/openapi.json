@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Harness private AI gateway",
-    "version": "0.7.0",
+    "version": "0.8.0",
     "description": "OpenAI-compatible chat completions for open models running in a TEE (Phala confidential AI, Intel TDX). Requests must be end-to-end encrypted (E2EE v2, x25519-aes-256-gcm-hkdf-sha256); plaintext is refused. Use harnessFetch() from harness/openai with the official OpenAI client. Credit is bought on Robinhood Chain with a HarnessRules pouch payment (memo = sha256(token)) or a USDG transferWithAuthorization (nonce = sha256(token)) to the payee.",
     "license": {
       "name": "MIT",
@@ -427,6 +427,137 @@
         "responses": {
           "200": {
             "description": "read_utc, cache_seconds, sources (ok and rows per provider), count, rows[] (gpu, vram_gb, gpus, provider, kind, region, reliability, price_gpu_hr, price_total_hr, link), note"
+          }
+        }
+      }
+    },
+    "/v1/holder": {
+      "get": {
+        "summary": "What a wallet gets as a HARNESS holder (free messages a day, GPU Watch alerts), read live. No token.",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "holder, perks, tool_discounts"
+          }
+        }
+      }
+    },
+    "/v1/holder/message": {
+      "get": {
+        "summary": "The exact text to sign with personal_sign to link a wallet to this token",
+        "parameters": [
+          {
+            "name": "wallet",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "issued",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "message, issued"
+          }
+        }
+      }
+    },
+    "/v1/holder/link": {
+      "post": {
+        "summary": "Link a wallet: { wallet, issued, signature }. The signer is recovered through Robinhood Chain with its ecrecover precompile.",
+        "responses": {
+          "200": {
+            "description": "linked, holder"
+          },
+          "400": {
+            "description": "bad_signature, wrong_signer or stale"
+          }
+        }
+      }
+    },
+    "/v1/holder/unlink": {
+      "post": {
+        "summary": "Remove the wallet link",
+        "responses": {
+          "200": {
+            "description": "linked: false"
+          }
+        }
+      }
+    },
+    "/v1/gpu/alerts": {
+      "get": {
+        "summary": "GPU Watch: this token's alerts and holder status",
+        "responses": {
+          "200": {
+            "description": "holder, alerts, telegram"
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a GPU Watch alert (holders): { gpu, min_vram_gb, provider, max_price, deliver: webhook|telegram, webhook }",
+        "responses": {
+          "200": {
+            "description": "alert, connect (Telegram link), alerts"
+          },
+          "403": {
+            "description": "holders_only or alert_limit"
+          }
+        }
+      }
+    },
+    "/v1/gpu/alerts/{id}": {
+      "delete": {
+        "summary": "Delete an alert",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "alerts"
+          }
+        }
+      }
+    },
+    "/v1/gpu/alerts/{id}/test": {
+      "post": {
+        "summary": "Send a test message to the alert's destination",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "sent"
           }
         }
       }

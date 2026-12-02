@@ -1,6 +1,6 @@
 {
   "name": "harness",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Spending rules for AI agents on Robinhood Chain: daily budgets, payees and an approval line enforced by HarnessRules, pay-per-call (x402), and private AI in a TEE with end-to-end encryption, paid from a pouch, and a private chat for people.",
   "license": "MIT",
   "type": "module",
